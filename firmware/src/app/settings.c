@@ -27,13 +27,45 @@ static void settings_defaults(void)
     set.format = SET_FORMAT;
 }
 
+#ifndef SIDJ_HOST
+#define BT_SETTINGS_MAGIC 0x31544142u   /* BAT1 */
+typedef struct {
+    settings_t sidj;                    /* original prefix, readable by stock SiDJ */
+    uint32_t bt_magic;
+    uint8_t address[6], address_set, count;
+    struct bta_mem devices[BTA_MEMS];
+} settings_with_bt_t;
+#endif
+
 static int settings_load(void)             /* 0 = loaded; else the defaults are in place */
 {
-    settings_t s;
     settings_defaults();
-    if (plat_store_load(OBJ_SET, &s, sizeof s) != (int)sizeof s || s.magic != SET_MAGIC || s.format != SET_FORMAT)
+#ifdef SIDJ_HOST
+    settings_t s;
+    int size = plat_store_load(OBJ_SET, &s, sizeof s);
+#else
+    settings_with_bt_t record;
+    int size = plat_store_load(OBJ_SET, &record, sizeof record);
+#endif
+    if (size < (int)sizeof(settings_t))
+        return -1;
+#ifndef SIDJ_HOST
+    settings_t s = record.sidj;
+#endif
+    if (s.magic != SET_MAGIC || s.format != SET_FORMAT)
         return -1;
     set = s;
+#ifndef SIDJ_HOST
+    if (size == (int)sizeof record && record.bt_magic == BT_SETTINGS_MAGIC &&
+        record.address_set == 1 && record.count <= BTA_MEMS) {
+        memcpy(bta.own, record.address, sizeof bta.own);
+        bta.own_set = 1;
+        bta.nmem = record.count;
+        memcpy(bta.mem, record.devices, sizeof bta.mem);
+        for (uint32_t i = 0; i < bta.nmem; i++)
+            bta.mem[i].name[sizeof bta.mem[i].name - 1] = 0;
+    }
+#endif
     if (set.model > 2) set.model = 0;
     if (set.output > 3) set.output = 0;
     if (set.usb4 > 1) set.usb4 = 0;
@@ -41,4 +73,22 @@ static int settings_load(void)             /* 0 = loaded; else the defaults are 
     return 0;
 }
 
-static int settings_save(void) { return plat_store_save(OBJ_SET, &set, sizeof set); }
+static int settings_save(void)
+{
+#ifdef SIDJ_HOST
+    return plat_store_save(OBJ_SET, &set, sizeof set);
+#else
+    settings_with_bt_t record;
+    memset(&record, 0, sizeof record);
+    record.sidj = set;
+    record.bt_magic = BT_SETTINGS_MAGIC;
+    record.address_set = bta.own_set;
+    record.count = bta.nmem;
+    memcpy(record.address, bta.own, sizeof record.address);
+    memcpy(record.devices, bta.mem, sizeof record.devices);
+    int status = plat_store_save(OBJ_SET, &record, sizeof record);
+    if (!status)
+        bta.key_new = 0;
+    return status;
+#endif
+}

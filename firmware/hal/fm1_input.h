@@ -71,6 +71,8 @@ static volatile struct {
     uint32_t frames;
 } fm1_in;
 static uint8_t fm1_led[FM1_NCOL];
+static uint8_t fm1_led_dim[FM1_NCOL];
+#define FM1_LED_DIM_US 3u  /* short pulse on every scan, about 3% of a lit column */
 
 static void fm1__led_lines(uint32_t rowmask)
 {
@@ -215,6 +217,12 @@ static void fm1_input_tick(void)
     uint32_t p = fm1__tick_col, n = p + 1u == FM1_NCOL ? 0u : p + 1u;
     fm1__led_lines(0);
     fm1_in.raw[p] = (uint8_t)fm1__rows();          /* column p has been latched one tick */
+    uint8_t dim = fm1_led_dim[p] & (uint8_t)~fm1_led[p];
+    if (dim) {
+        fm1__led_lines(dim);
+        fm1__wait(FM1_LED_DIM_US);
+        fm1__led_lines(0);
+    }
     fm1__sr_word(0xFFFFu ^ (1u << n) ^ (n < 2u ? 1u << (11u + n) : 0u));
     fm1__led_lines(fm1_led[n]);
     fm1__tick_col = (uint8_t)n;

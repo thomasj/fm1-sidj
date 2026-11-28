@@ -6,7 +6,7 @@ The fake device is the one in web/test_web.mjs: identity on the handshake,
 then "device asks, host answers" reads of the logical image. Run from the repo root:
   python3 tests/install_test.py
 Also checks logical_image/product_of against the web installer's web/site/fm1pkg.js (needs node
-and build/sidj.fwsc, skipped otherwise)."""
+and build/sidj-bluetooth.fwsc, skipped otherwise)."""
 import io
 import queue
 import shutil
@@ -269,9 +269,9 @@ def errors():
 
 
 def against_js():
-    clean = ROOT / "build/sidj.fwsc"
+    clean = ROOT / "build/sidj-bluetooth.fwsc"
     if not shutil.which("node") or not clean.exists() or not (ROOT / "web/site/fm1pkg.js").exists():
-        print("logical image vs fm1pkg.js: skipped (needs node, build/sidj.fwsc and web/site/fm1pkg.js)")
+        print("logical image vs fm1pkg.js: skipped (needs node, build/sidj-bluetooth.fwsc and web/site/fm1pkg.js)")
         return
     js = ("import { logicalImage, productOf } from %r; import { readFileSync } from 'node:fs';"
           "const p = readFileSync(process.argv[1]); process.stderr.write(productOf(p));"

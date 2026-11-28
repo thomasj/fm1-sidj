@@ -13,7 +13,7 @@
   emu/                                             the browser emulator (web/emu, needs emcc)
   .nojekyll
 
-  tools/make_site.py [PACKAGE] [--out DIR]          (default build/sidj.fwsc, build/site)
+  tools/make_site.py [PACKAGE] [--out DIR]          (default build/sidj-bluetooth.fwsc, build/site)
 
 The version comes from the package's identity: FM-1_64XXYYZZ is release X.Y.Z (./build.sh
 --release X.Y.Z), FM-1_64000000 a development build. Only packages made by tools/fm1pkg_make.py (Felucca's
@@ -44,7 +44,7 @@ def version_of(product):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("package", nargs="?", default=str(ROOT / "build/sidj.fwsc"))
+    ap.add_argument("package", nargs="?", default=str(ROOT / "build/sidj-bluetooth.fwsc"))
     ap.add_argument("--out", default=str(ROOT / "build/site"))
     ap.add_argument("--no-emu", action="store_true", help="leave the browser emulator out")
     a = ap.parse_args()

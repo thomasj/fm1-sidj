@@ -62,16 +62,25 @@ static void led_pos_init(void)
 void plat_leds(uint32_t buttons, uint32_t keys)
 {
     uint8_t nl[FM1_NCOL] = {0};
+    uint8_t dim[FM1_NCOL] = {0};
     uint32_t i, c;
+    buttons |= plat_buttons();
     for (i = 0; i < NB + NKEYS; i++) {
         uint32_t id = i < NB ? panel.btn[i] : 14u + (i - NB);
         int on = i < NB ? (buttons >> i) & 1u : (keys >> (i - NB)) & 1u;
         uint8_t q = led_pos[id];
-        if (on && q != 0xFF)
-            nl[q >> 3] |= (uint8_t)(1u << (q & 7u));
+        if (q == 0xFF)
+            continue;
+        uint8_t bit = (uint8_t)(1u << (q & 7u));
+        if (on)
+            nl[q >> 3] |= bit;
+        if (i < NB)
+            dim[q >> 3] |= bit;
     }
-    for (c = 0; c < FM1_NCOL; c++)
+    for (c = 0; c < FM1_NCOL; c++) {
         fm1_led[c] = nl[c];
+        fm1_led_dim[c] = dim[c];
+    }
 }
 
 /* MIDI: Felucca's rings carry 4-byte USB-MIDI event packets, byte 0 = cable / CIN */

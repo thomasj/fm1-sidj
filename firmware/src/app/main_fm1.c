@@ -8,8 +8,7 @@ extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 
 /* --------------------------------------------------------------- audio --- */
-#define HALF_FRAMES 512u                    /* I2S half buffer: 11.6 ms at 44.1 kHz (X0X's): a heavy */
-#define HALF_WORDS (HALF_FRAMES * 2u)       /* moment is spread over twice the time (256 dropped out) */
+#define HALF_WORDS (HALF_FRAMES * 2u)
 #define REND_FRAMES 256u                    /* rendered in two blocks (USB audio's UA_HALF) */
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 
@@ -88,6 +87,8 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
     }
     for (i = 0; i < HALF_WORDS; i++)        /* the jack: MASTER, as eng_render applied it before */
         o[i] = ((o[i] >> 5) * m) >> 8;
+    if (sidj_bt_feed(o, HALF_FRAMES))
+        memset(o, 0, HALF_WORDS * sizeof *o);
     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     {
         uint32_t q = (us * 256u) / budget;
@@ -402,6 +403,7 @@ static void fm1_main(void)
                 enter_uboot("UBOOT");
             }
         }
+        sidj_bt_poll();
         eng_poll();                         /* a song load, outside the audio interrupt */
         songs_service();                    /* .sid files over SysEx (tools/fm1_sid.py) */
         if (flash_resume && fm1_ms - flash_quiet_ms > 100u) {   /* paused for a settings save: on again */

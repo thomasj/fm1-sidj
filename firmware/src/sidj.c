@@ -190,6 +190,8 @@ static int ann_wire_send(const uint8_t *p, uint32_t n)   /* never waits: no room
         return -1;
     return ota_wire_send(p, n);
 }
+#define HALF_FRAMES 512u                    /* I2S half buffer: 11.6 ms at 44.1 kHz */
+#include "app/bt_speaker.c"
 #include "app/settings.c"
 #include "app/songs.c"
 #include "app/panel.c"

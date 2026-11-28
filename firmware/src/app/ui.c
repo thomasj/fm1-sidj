@@ -703,6 +703,60 @@ static void ui_songs_knob(int k, int32_t d)
     ui.dirty_status = 1;
 }
 
+#ifndef SIDJ_HOST
+static uint8_t bt_screen;
+static int bt_row;
+static uint32_t bt_draw_at;
+
+static void ui_bt_input(uint32_t pressed)
+{
+    if (pressed & ((1u << B_GLO) | (1u << B_SEQ))) {
+        bt_screen = 0;
+        lcd_fill(0, 0, 240, 240, C_BLACK);
+        ui.dirty_top = ui.dirty_list = ui.dirty_status = 1;
+        return;
+    }
+    if (pressed & (1u << B_REC)) {
+        sidj_bt_scan();
+        bt_row = 0;
+    }
+    int rows = (int)bta_rows();
+    int step = ui_enc(EN_SELECT);
+    if (rows > 0)
+        bt_row = (bt_row + step % rows + rows) % rows;
+    if ((pressed & (1u << B_PLAY)) && rows > 0)
+        sidj_bt_connect((uint32_t)bt_row);
+    if (pressed & (1u << B_SAVE))
+        sidj_bt_disconnect();
+    if ((pressed & (1u << B_EDIT)) && rows > 0)
+        sidj_bt_forget((uint32_t)bt_row);
+}
+
+static void ui_bt_draw(uint32_t now)
+{
+    static const char *const labels[] = {
+        "REC to scan", "Scanning...", "Select a speaker", "No speakers found",
+        "Connecting...", "Link established", "Setting up audio...", "Streaming",
+        "Speaker refused audio", "REC to scan", "Could not connect", "Ready"
+    };
+    if (now - bt_draw_at < 200u)
+        return;
+    bt_draw_at = now;
+    draw_text_box(0, 22, 240, &FONT_M, "Bluetooth speaker", C_WHITE, 1);
+    uint32_t state = bta_state();
+    draw_text_box(0, 62, 240, &FONT_S, state == BTA_S_FAILED ? sidj_bt_failure() : labels[state], C_HI, 1);
+    const char *name = "";
+    if (bt_row < (int)bta_rows()) {
+        int row = bta_row((uint32_t)bt_row);
+        name = row >= 0 ? bta.mem[row].name : bta_dev_name((uint32_t)(-1 - row));
+    }
+    draw_text_box(0, 100, 240, &FONT_B, name, C_WHITE, 1);
+    draw_text_box(0, 151, 240, &FONT_S, "REC scan   PLAY connect", C_WHITE, 1);
+    draw_text_box(0, 177, 240, &FONT_S, "SAVE disconnect   EDIT forget", C_WHITE, 1);
+    draw_text_box(0, 203, 240, &FONT_S, "GLO back", C_WHITE, 1);
+}
+#endif
+
 static void ui_input(void)
 {
     uint32_t btn = plat_buttons(), keys = plat_keys(), pressed = btn & ~ui.btn_prev, released = ui.btn_prev & ~btn;
@@ -712,6 +766,19 @@ static void ui_input(void)
     ui.btn_prev = btn;
     ui_keys(keys);
     ui_midi();
+#ifndef SIDJ_HOST
+    if (bt_screen) {
+        ui_bt_input(pressed);
+        return;
+    }
+    if (!ui.intro && ui.mode == UI_SONGS && (pressed & (1u << B_GLO))) {
+        bt_screen = 1;
+        bt_row = 0;
+        bt_draw_at = plat_ms() - 200u;
+        lcd_fill(0, 0, 240, 240, C_BLACK);
+        return;
+    }
+#endif
     if (pressed & (1u << B_SEQ)) {
         ui.mode = ui.mode == UI_SONGS ? UI_PLAYER : UI_SONGS;
         lcd_fill(0, 0, 240, 240, C_BLACK);
@@ -1974,6 +2041,13 @@ static void ui_frame(void)                  /* ~60 times a second */
     cs_service();                           /* (the kept clocks, when quiet) */
     uint32_t now = plat_ms();
     ui_input();
+#ifndef SIDJ_HOST
+    if (bt_screen) {
+        ui_bt_draw(now);
+        plat_leds(1u << B_GLO, 0);
+        return;
+    }
+#endif
     if (ui.intro) {
         if (ui.activity || ui.load_wait || now - ui.intro_t0 >= INTRO_MS) intro_end();
         else {

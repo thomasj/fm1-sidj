@@ -23,7 +23,50 @@ sequencer. With a **screen reader** on your computer, the FM-1 says what its scr
 
 ▶ **[Watch SiDJ in action](https://youtu.be/bY161B9_Evk)**, a demo video on YouTube.
 
-## Get started
+## Bluetooth speaker build
+
+This SiDJ variant sends the stereo mix to Bluetooth speakers over A2DP using
+the fm1-base radio stack. It uses the FM-1's own radio. USB audio and MIDI
+remain available. When Bluetooth audio is streaming, the FM-1's local audio
+is muted. The MASTER knob sets the Bluetooth level.
+
+Inactive panel buttons glow at about 3% LED duty. Active indicators and held buttons
+light at full brightness. The musical keys retain their original lighting.
+
+1. On the FM-1's SONGS screen, press **GLO** to open **Bluetooth speaker**.
+2. Put the speaker in pairing mode. Press **REC** to scan, then turn
+   **SELECT** to choose the speaker.
+3. Press **PLAY** to connect. Wait for **Streaming**, then press **GLO**
+   to return to SONGS and play a SID.
+4. To disconnect, reopen the Bluetooth screen and press **SAVE**. To reconnect,
+   select the remembered speaker and press **PLAY**. After a power cycle,
+   allow up to about 45 seconds for connection retries.
+5. If the speaker no longer accepts its saved pairing, press **EDIT** to
+   forget the selected speaker. Put it in pairing mode, then scan and pair again.
+
+Bluetooth playback has a delay. Pairing, SID playback, dim button lighting, and
+reconnecting to a remembered speaker after a power cycle were tested on an M-VAVE
+FM-1 with a Bose SoundLink Mini II. The firmware build and simulated update passed.
+
+### Build and install
+
+Initialize the pinned radio source with `git submodule update --init --recursive`,
+then follow the build dependencies below. On x86-64 Linux the JieLi tools can
+run natively. The default output is `build/sidj-bluetooth.fwsc`.
+
+Save your SiDJ setlist before installing the experimental build. To install
+from an existing SiDJ version over USB, use the project installer:
+
+```sh
+uv run --with mido --with python-rtmidi python tools/fm1_install.py build/sidj-bluetooth.fwsc
+```
+
+The Bluetooth implementation and radio headers come from the pinned
+[fm1-base](https://github.com/charlesvestal/fm1-base) and
+[felucca-bsp](https://github.com/hugelton/felucca-bsp) submodules. Their source
+files retain their upstream licenses and notices.
+
+## Get started with the upstream release
 
 1. Open <https://thomasj.github.io/fm1-sidj/> in Chrome or Edge, connect the FM-1 by USB and
    press **Install**.
@@ -191,7 +234,7 @@ firmware back (with the `FM-1.fwsc` you download from M-VAVE). From the command 
 
 ```
 .venv/bin/python3 tools/fm1_install.py --info            # what the FM-1 runs
-.venv/bin/python3 tools/fm1_install.py build/sidj.fwsc   # install a package
+.venv/bin/python3 tools/fm1_install.py build/sidj-bluetooth.fwsc   # install a package
 ```
 
 Both work from M-VAVE's firmware (V15 or V16), Felucca, X0X and SiDJ itself. SiDJ runs at full
@@ -259,7 +302,7 @@ there too (`brew install --cask docker`). The firmware needs:
   `brew install fribidi`, without which the build warns and draws proportional digits)
 
 ```
-./build.sh                  # build/sidj.fwsc, a development build
+./build.sh                  # build/sidj-bluetooth.fwsc, a development build
 ./build.sh --release 1.0.0  # build/sidj-1.0.0.fwsc, a release
 tests/run_tests.sh          # all tests: SID, 6510, the C64, the remix, storage, the app in the simulator
 make test                   # the SID engine against the original reSID 0.16, sample by sample

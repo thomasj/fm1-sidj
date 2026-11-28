@@ -11,6 +11,15 @@ Copyright (C) 2026 Thomas Jansson, except as listed below. Much of the code was 
 coding tools at the author's direction, then reviewed and tested by the author; it is licensed
 as a whole under the terms above.
 
+## Bluetooth speaker build
+
+The SiDJ Bluetooth adapter is GPL-3.0-only. The pinned
+[fm1-base](https://github.com/charlesvestal/fm1-base) and
+[felucca-bsp](https://github.com/hugelton/felucca-bsp) submodules supply the
+Bluetooth stack and radio headers. See their per-file licenses and notices,
+including those for the SBC encoder and cryptographic code. The submodule
+revisions are part of the corresponding source for this build.
+
 ## Where the code comes from
 
 | What | Origin | Licence |

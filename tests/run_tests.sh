@@ -96,9 +96,9 @@ fi
 # the update path, against the firmware package (Felucca's tests; needs ./build.sh first)
 PY="${PYTHON:-python3}"
 [ -x .venv/bin/python3 ] && PY=.venv/bin/python3
-if [ -f build/sidj.fwsc ]; then
-    echo "== ota_test (the update entry, against build/sidj.fwsc)"
-    $CC -O1 -w -o build/host/ota_test tests/ota_test.c && build/host/ota_test build/sidj.fwsc
+if [ -f build/sidj-bluetooth.fwsc ]; then
+    echo "== ota_test (the update entry, against build/sidj-bluetooth.fwsc)"
+    $CC -O1 -w -o build/host/ota_test tests/ota_test.c && build/host/ota_test build/sidj-bluetooth.fwsc
     if [ -n "$FM1_OFFICIAL" ]; then          # M-VAVE's FM-1.fwsc (V15 or V16; not redistributable, so not in the tree)
         echo "== ota_test (the way back: the official package, $FM1_OFFICIAL)"
         build/host/ota_test "$FM1_OFFICIAL"
@@ -108,14 +108,14 @@ if [ -f build/sidj.fwsc ]; then
         export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
         head -c 100000 build/sidj.bin > build/host/old_app.bin
         "$PY" tools/fm1pkg_make.py build/host/old_app.bin build/loader/ota.bin build/host/old.fwsc >/dev/null
-        $CC -O1 -w -o build/host/ldr_test tests/ldr_test.c && build/host/ldr_test build/host/old.fwsc build/sidj.fwsc
+        $CC -O1 -w -o build/host/ldr_test tests/ldr_test.c && build/host/ldr_test build/host/old.fwsc build/sidj-bluetooth.fwsc
     else
         echo "  skip ldr_test (needs the AC79 SDK, as the build)"
     fi
     echo "== install_test (the command-line installer against a simulated FM-1)"
     "$PY" tests/install_test.py
 else
-    echo "  skip update-path tests (no build/sidj.fwsc: run ./build.sh)"
+    echo "  skip update-path tests (no build/sidj-bluetooth.fwsc: run ./build.sh)"
 fi
 python3 tests/inflate_test.py                 # the song unpacker against zlib
 "$PY" tests/rescue_test.py                   # the rescue tool; $FM1_STOCK: M-VAVE's V15 and V16 too
