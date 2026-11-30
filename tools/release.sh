@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # A public release of SiDJ: this checkout's history stays in the private repo (remote origin);
 # the public repo (remote public) gets one commit per release, holding the tree of master as it
-# is, with the firmware attached to a GitHub release and the site on its gh-pages branch.
+# is (but the paths in PRIVATE), with the firmware and its complete source (submodules included) attached
+# to a GitHub release and the site on its gh-pages branch.
 #
 #   tools/release.sh X.Y.Z            build, test, commit on branch public, ask, push
 #   tools/release.sh X.Y.Z --dry-run  the same up to the commit (on branch public-dryrun,
@@ -19,6 +20,8 @@ V=${1:-}; DRY=0
 [ "${2:-}" = --dry-run ] && DRY=1
 [[ $V =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || die "usage: tools/release.sh X.Y.Z [--dry-run]"
 PKG=build/sidj-$V.fwsc
+SRCPKG=build/sidj-$V-source.tar.gz             # the complete source, submodules included (GitHub's own archives leave them out)
+PRIVATE="docs/guide"                        # in the private repo only: notes that may lag behind the code
 WT=build/release-tree
 BR=public; [ $DRY = 1 ] && BR=public-dryrun
 PY=python3; [ -x .venv/bin/python3 ] && PY=.venv/bin/python3
@@ -45,6 +48,21 @@ git ls-files --error-unmatch "web/words/$WORDS" >/dev/null 2>&1 || die "web/word
 echo "release: testing"
 tests/run_tests.sh > build/release-tests.log 2>&1 || { tail -20 build/release-tests.log; die "the tests failed (build/release-tests.log)"; }
 
+# ---- the complete corresponding source: master's tree and its submodules at the commits it pins, as
+# built above, but the private paths (the GPL asks for it whole; a submodule is not in GitHub's archives)
+git submodule status --recursive | grep -q '^[-+U]' && die "a submodule is not at master's commit: git submodule update --init --recursive"
+[ -z "$(git submodule foreach --quiet --recursive 'git status --porcelain')" ] || die "a submodule has local changes"
+"$PY" - "$V" "$SRCPKG" $PRIVATE <<'PYEOF' || die "the source archive failed"
+import subprocess, sys, tarfile
+v, out, private = sys.argv[1], sys.argv[2], sys.argv[3:]
+files = subprocess.run(["git", "ls-files", "--recurse-submodules", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
+files = [f for f in files if f and not any(f == p or f.startswith(p + "/") for p in private)]
+with tarfile.open(out, "w:gz") as t:
+    for f in files:
+        t.add(f, arcname=f"sidj-{v}/{f}", recursive=False)
+print(f"release: source   {out}  ({len(files)} files)")
+PYEOF
+
 # ---- the release commit, in a worktree of its own
 git worktree remove --force "$WT" 2>/dev/null || true
 rm -rf "$WT"
@@ -61,6 +79,7 @@ else                                        # the first release: no history at a
     git -C "$WT" switch -q --orphan "$BR"
 fi
 git -C "$WT" read-tree -u --reset master    # the tree of master exactly, deletions included
+for p in $PRIVATE; do git -C "$WT" rm -r -q -f --ignore-unmatch -- "$p"; done   # ... but the private paths
 
 PREV=$(git describe --tags --abbrev=0 --match 'dev/v*' master 2>/dev/null || true)
 NOTES=build/release-notes.txt
@@ -92,7 +111,7 @@ undo() {                                    # the release commit goes again
 if [ $DRY = 1 ]; then
     "$PY" tools/make_site.py "$PKG" --out build/site | sed 's/^/release: /'
     undo
-    echo "release: dry run done, nothing pushed (package $PKG, site build/site)"
+    echo "release: dry run done, nothing pushed (package $PKG, source $SRCPKG, site build/site)"
     exit 0
 fi
 
@@ -105,7 +124,7 @@ git push -q public "v$V"
 git tag -a "dev/v$V" master -m "SiDJ $V released"
 git remote get-url origin >/dev/null 2>&1 && git push -q origin "dev/v$V" master
 git -C "$WT" log -1 --format='%b' > build/release-body.txt
-gh release create "v$V" "$PKG" --repo "$SLUG" --title "SiDJ $V" --notes-file build/release-body.txt
+gh release create "v$V" "$PKG" "$SRCPKG" --repo "$SLUG" --title "SiDJ $V" --notes-file build/release-body.txt
 
 "$PY" tools/make_site.py "$PKG" --out build/site | sed 's/^/release: /'
 rm -rf build/site/.git

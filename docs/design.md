@@ -1,7 +1,7 @@
 # SiDJ design
 
 What the firmware is, what it is built from, how it works, and the decisions taken along the
-way. Nothing here comes from the device's vendor or from anyone's employer. The user manual
+way. No code here comes from the device's vendor (the Bluetooth radio's start-up values, data, come from the firmware M-VAVE publishes under Apache-2.0) and nothing from anyone's employer. The user manual
 is the README; the FM-1 itself is described in [platform.md](platform.md), and the choice of
 SID engine in [engine-choice.md](engine-choice.md).
 

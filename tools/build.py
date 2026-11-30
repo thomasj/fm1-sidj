@@ -7,7 +7,7 @@
   tools/build.py [--release X.Y.Z[-suffix]]
 
 Outputs in build/: sidj.bin (app), loader/ota.bin (update loader, Felucca's, unchanged),
-sidj-bluetooth.fwsc (package). See README.md for the toolchain and the SDK.
+sidj.fwsc (package). See README.md for the toolchain and the SDK.
 
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it; on
 macOS (or with JIELI_DOCKER=1) each tool runs in a linux/amd64 container.
@@ -216,7 +216,7 @@ def build_app():
     base = SRC / "third_party/fm1-base"
     rf_table = base / "bsp/chip/ble_rf_tables_v15.h"
     if not rf_table.is_file():
-        raise SystemExit("Initialize the Bluetooth source with git submodule update --init --recursive")
+        raise SystemExit("third_party/fm1-base is missing: git submodule update --init --recursive")
     (GEN / "ble_rf_tables.h").write_bytes(rf_table.read_bytes())
     # Bind the radio headers to SiDJ's HAL, not a second IRQ/timer implementation.
     for name in ("fm1_ble.h", "fm1_ble_rf.h", "fm1_bredr.h"):
@@ -375,7 +375,7 @@ def main():
     ap.add_argument("--release", metavar="X.Y.Z", help="release build: identity FM-1_64XXYYZZ, version string X.Y.Z")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
-    name = "sidj-bluetooth.fwsc"
+    name = "sidj.fwsc"
     if a.release:
         # identity FM-1_64 (SiDJ's own prefix, for the C64) + major, minor, patch as two digits
         # each: FM-1 is the model the update tools match on; digits only after the underscore, as

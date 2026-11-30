@@ -11,15 +11,6 @@ Copyright (C) 2026 Thomas Jansson, except as listed below. Much of the code was 
 coding tools at the author's direction, then reviewed and tested by the author; it is licensed
 as a whole under the terms above.
 
-## Bluetooth speaker build
-
-The SiDJ Bluetooth adapter is GPL-3.0-only. The pinned
-[fm1-base](https://github.com/charlesvestal/fm1-base) and
-[felucca-bsp](https://github.com/hugelton/felucca-bsp) submodules supply the
-Bluetooth stack and radio headers. See their per-file licenses and notices,
-including those for the SBC encoder and cryptographic code. The submodule
-revisions are part of the corresponding source for this build.
-
 ## Where the code comes from
 
 | What | Origin | Licence |
@@ -31,13 +22,15 @@ revisions are part of the corresponding source for this build.
 | `firmware/src/app/{panel,plat_fm1,main_fm1}.c`, `firmware/src/app/plat.h`, `firmware/src/sidj.c`, `host/sidj_host.c` | after X0X's `panel.c`, `plat_fm1.c`, `main_fm1.c`, `plat.h`, `x0x.c` and `host/x0x_host.c`, after Felucca's `main.c` / `audio.c` / `panel.c` | GPL-3.0-only |
 | `tools/build.py`, `build.sh`, `tools/fm1pkg_make.py`, `tools/lz4blk.py`, `tools/get_toolchain.sh`, `tools/fm1_install.py`, `tools/fm1_rescue.*`, `tools/fm1_debug.py`, `tools/gen_font.py`, `tests/{ota_test,ldr_test,storage_test,enc_test}.c`, `tests/install_test.py`, `tests/target_budget.py` | Felucca, by way of X0X; `build.py` adapted | GPL-3.0-only |
 | `firmware/src/c64/cpu6502.c` and its header | SiDJ: the documented and undocumented opcodes with cycle counts, IRQ / NMI and the bus hooks | GPL-3.0-only |
-| `firmware/src/c64/{c64,sidfile}.c` and headers, `firmware/src/app/{engine,remix,ui,songs,settings,asid,beat,clkstore,inflate}.c` and headers, `host/sidplay.c`, `tools/fm1_sid.py`, `tests/{sidfile,c64,remix,asid,beat,stems,cpu}_test.c`, `tests/{rescue_test,inflate_test}.py`, `tests/scenarios/`, `docs/` | SiDJ | GPL-3.0-only |
+| `firmware/src/c64/{c64,sidfile}.c` and headers, `firmware/src/app/{engine,remix,ui,songs,settings,asid,beat,clkstore,inflate}.c` and headers, `host/sidplay.c`, `tools/fm1_sid.py`, `tests/{sidfile,c64,remix,asid,beat,stems,cpu,bt_sbc_same}_test.c`, `tests/{rescue_test,inflate_test}.py`, `tests/scenarios/`, `docs/` | SiDJ | GPL-3.0-only |
 | `web/emu/` (`sidj_web.c`, `worklet.js`, `index.html`, `build.sh`) | after X0X's browser emulator (`x0x_web.c`, its worklet and page) | GPL-3.0-only |
 | `firmware/src/announce.c`, `tools/gen_words.py` | the screen reader's firmware side, from [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal (taken at fm1-base 698e2cb, 2026-11-05, copied as [fm1-reader](https://github.com/charlesvestal/fm1-reader)'s `tools/sync_announce.sh`), unchanged | MPL-2.0 (`third_party/licenses/MPL-2.0.txt`), compatible with the GPL |
 | `firmware/words.tsv`, `web/words/` | SiDJ: what its screen's words mean, and the words files built from it | GPL-3.0-only |
 | `web/site/fm1ota.js`, `web/site/fm1pkg.js` | Felucca's web updater, Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, unchanged | GPL-3.0-only |
 | `web/site/index.html`, `tools/make_site.py` | SiDJ, after Felucca's installer page and `make_site.py` | GPL-3.0-only |
 | `web/site/fm1songs.js`, `tests/{emu_test,site_test}.mjs`, `tests/scenarios/store.in` | SiDJ | GPL-3.0-only |
+| `firmware/src/app/bt_speaker.c`, the Bluetooth speaker screen in `ui.c`, its settings in `settings.c`, its feed in `main_fm1.c` | contributed by chaosz5050 (Chaosz), Copyright (C) 2026 Chaosz; changed for SiDJ by Thomas Jansson | GPL-3.0-only |
+| `third_party/patches/fm1-base-*.patch` | SiDJ's changes to fm1-base's Bluetooth stack (the stereo stream encoded from SiDJ's mono mix, at less of the FM-1's time), applied at build time | as the files they change: GPL-3.0-only OR MPL-2.0; Apache-2.0 for AOSP's `sbc/sbc_encoder.c`, marked as changed |
 | `tests/{sid_ref_test,sid_quality_test}.cc`, `tools/gen_sid_tables.*` | SiDJ | GPL-2.0-or-later (they include reSID) |
 
 ### Changed from Felucca and X0X
@@ -53,6 +46,9 @@ revisions are part of the corresponding source for this build.
 - `tools/fm1pkg_make.py`: SiDJ's package identity as the default.
 - `hal/fm1_encoder.h` (new): the encoder part of `fm1_input.h`, with Felucca's later detent
   fix; `hal/fm1_input.h` uses it.
+- `hal/fm1_input.h`: a dim glow on the buttons that do something, lit while the next column's word shifts
+  in (no wait); `hal/fm1_irq.h`: `fm1_irq_unmask` (the Bluetooth radio's interrupt); `app.ld`: 8 KiB of the
+  pool given to RAM for the Bluetooth stack.
 - `hal/fm1_sys.h`: the VDC14 / SYSVDD supply raise, from X0X's later commits, and PLL2 set up for
   360 MHz after M-VAVE's V16 boot loader.
 - `hal/fm1_flash.h`: the switch to that clock, and SiDJ's flash ranges.
@@ -80,6 +76,10 @@ under the GPL: free to play and to share unmodified with SiDJ; for anything else
 | Barlow Semi Condensed by Jeremy Tribby: the screen's font, rasterised at build time | SIL OFL 1.1 | `assets/fonts/BarlowSemiCondensed-*.ttf`, `assets/fonts/Barlow-OFL.txt` |
 | Terminus by Dimitar Zhekov: the 12-pixel monospace face, always built in, and an alternative font set (`SIDJ_FONTSET=terminus`) | SIL OFL 1.1 | `assets/fonts/ter-*.bdf`, `assets/fonts/Terminus-LICENSE.txt` |
 | 6502 functional test by Klaus Dormann (<https://github.com/Klaus2m5/6502_65C02_functional_tests>): the binary the 6510 core is checked against by `tests/cpu_test.c`; host tests only, not in the firmware | GPL-3.0-or-later | `third_party/6502_functional_test/` |
+| [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal and others, a git submodule (`third_party/fm1-base`, with [felucca-bsp](https://github.com/hugelton/felucca-bsp) as its own): the Bluetooth stack the speaker output is built on (`bt/br`, `bt/ble`) and the radio's drivers (`bsp/chip`); `third_party/fm1-base/LICENSING.md` has the account of every part | the stack `GPL-3.0-only OR MPL-2.0` (SiDJ takes it under GPL-3.0-only); the radio drivers MPL-2.0, compatible with the GPL | `third_party/fm1-base/LICENSE`, `third_party/licenses/MPL-2.0.txt` |
+| Inside fm1-base's stack: AOSP's SBC encoder (Copyright 1999-2012 Broadcom Corporation, AOSP) | Apache-2.0 | `third_party/fm1-base/bt/br/sbc/`, `third_party/licenses/Apache-2.0.txt` |
+| Inside fm1-base's stack: micro-ecc by Kenneth MacKay, the pairing's keys | BSD-2-Clause | `third_party/fm1-base/bt/br/uECC*`, `third_party/fm1-base/LICENSES/BSD-2-Clause-micro-ecc.txt` |
+| Inside felucca-bsp: the radio's start-up tables, the register writes of JieLi's `rf_init` as M-VAVE's stock V15 firmware runs it (M-VAVE publishes that firmware under Apache-2.0 in [fm1_open](https://github.com/m-vave/fm1_open)), and JieLi's radio calibration rewritten in C | Apache-2.0 | `third_party/fm1-base/bsp/chip/ble_rf_tables_v15.h`, `fm1_rf_cal.h`; `third_party/fm1-base/bsp/NOTICE` |
 | JieLi AC79 SDK (<https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK>): three unmodified files go into every `.fwsc` package, `uboot.boot` (first-stage boot loader), `cfg_tool.bin` (chip configuration) and `eq_cfg_hw.bin` (hardware EQ table); read from an SDK checkout at build time, not in this tree | Apache-2.0 | `third_party/licenses/Apache-2.0.txt` |
 
 ## The C64 environment
@@ -100,8 +100,9 @@ and remix ideas the author wrote for [TherapSID](https://github.com/twistedelect
 
 ## What is not here
 
-- No M-VAVE material: no vendor code or data is linked or included. The installer's "return to
-  official" path installs a package you downloaded yourself.
+- No M-VAVE code. The one vendor-derived part is data: the radio's start-up register writes in
+  felucca-bsp (above), recorded from the V15 firmware M-VAVE publishes under Apache-2.0. The
+  installer's "return to official" path installs a package you downloaded yourself.
 - No code or material from the author's employer. Everything in this tree is either the
   open-source work listed above or written for this project.
 - No Commodore ROMs, and no SID tunes apart from the author's two above: the tunes are the

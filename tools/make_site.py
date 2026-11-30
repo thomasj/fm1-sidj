@@ -8,12 +8,13 @@
   songs/                                           tubesockor's tunes, offered on both pages
   words/                                           the screen reader's words files (web/words, fm1-reader)
   firmware/sidj-VER.fwsc, manifest.json      the package the installer writes
-  firmware/LICENSE, LICENSING.md, Apache-2.0.txt   its licences (the package holds three JieLi
-                                                   SDK files under Apache-2.0)
+  firmware/LICENSE, LICENSING.md, Apache-2.0.txt,  its licences (the package holds three JieLi
+  MPL-2.0.txt, BSD-2-Clause-micro-ecc.txt,         SDK files under Apache-2.0, and the Bluetooth stack's
+  NOTICE-fm1-base.txt, NOTICE-felucca-bsp.txt      MPL-2.0, BSD and Apache-2.0 parts)
   emu/                                             the browser emulator (web/emu, needs emcc)
   .nojekyll
 
-  tools/make_site.py [PACKAGE] [--out DIR]          (default build/sidj-bluetooth.fwsc, build/site)
+  tools/make_site.py [PACKAGE] [--out DIR]          (default build/sidj.fwsc, build/site)
 
 The version comes from the package's identity: FM-1_64XXYYZZ is release X.Y.Z (./build.sh
 --release X.Y.Z), FM-1_64000000 a development build. Only packages made by tools/fm1pkg_make.py (Felucca's
@@ -44,7 +45,7 @@ def version_of(product):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("package", nargs="?", default=str(ROOT / "build/sidj-bluetooth.fwsc"))
+    ap.add_argument("package", nargs="?", default=str(ROOT / "build/sidj.fwsc"))
     ap.add_argument("--out", default=str(ROOT / "build/site"))
     ap.add_argument("--no-emu", action="store_true", help="leave the browser emulator out")
     a = ap.parse_args()
@@ -69,6 +70,13 @@ def main():
     shutil.copy2(ROOT / "LICENSE", fw / "LICENSE")
     shutil.copy2(ROOT / "LICENSING.md", fw / "LICENSING.md")
     shutil.copy2(ROOT / "third_party/licenses/Apache-2.0.txt", fw / "Apache-2.0.txt")
+    # the Bluetooth stack's (third_party/fm1-base): MPL-2.0, micro-ecc's BSD notice, and fm1-base's and felucca-bsp's
+    # NOTICEs for its Apache-2.0 parts
+    base = ROOT / "third_party/fm1-base"
+    shutil.copy2(ROOT / "third_party/licenses/MPL-2.0.txt", fw / "MPL-2.0.txt")
+    shutil.copy2(base / "LICENSES/BSD-2-Clause-micro-ecc.txt", fw / "BSD-2-Clause-micro-ecc.txt")
+    shutil.copy2(base / "NOTICE", fw / "NOTICE-fm1-base.txt")
+    shutil.copy2(base / "bsp/NOTICE", fw / "NOTICE-felucca-bsp.txt")
     (out / ".nojekyll").write_text("")
     if not a.no_emu:
         if shutil.which("emcc"):
