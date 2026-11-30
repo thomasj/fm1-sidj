@@ -1,7 +1,7 @@
 # SiDJ design
 
 What the firmware is, what it is built from, how it works, and the decisions taken along the
-way. Nothing here comes from the device's vendor or from anyone's employer. The user manual
+way. No code here comes from the device's vendor (the Bluetooth radio's start-up values, data, come from the firmware M-VAVE publishes under Apache-2.0) and nothing from anyone's employer. The user manual
 is the README; the FM-1 itself is described in [platform.md](platform.md), and the choice of
 SID engine in [engine-choice.md](engine-choice.md).
 
@@ -82,7 +82,8 @@ A chunk's output is the write log, `(cycle, chip, register, value)` in order, af
 - **USB audio**: the same samples as a class-compliant UAC1 input, 16-bit at 44.1 kHz,
   resampled to the computer's USB clock so nothing drifts. USB:MIX sends the mix; USB:5CH adds
   the three voices as stems (each voice's share of the filter is kept, so the three add up to
-  the mix). It comes at the chip's own level, before MASTER.
+  the mix). It comes at the chip's own level, before MASTER. While a Bluetooth speaker streams it
+  is silent: recording on top of streaming took 4 (USB:MIX) to 13 (USB:5CH) points of the budget.
 - **ASID** (`firmware/src/app/asid.c`): the writes of a frame packed into one SysEx per chip
   after the ASID protocol (<https://github.com/thomasj/asid-protocol>): masks, MSBs and data
   in ASID register order (the sink can also send 0x50 / 0x51 for a second and third chip,

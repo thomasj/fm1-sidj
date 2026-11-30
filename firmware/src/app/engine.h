@@ -83,8 +83,10 @@ extern volatile int8_t eng_vinyl;           /* 0.1 % */
  * knobs and the LFO page's do nothing */
 extern volatile uint8_t eng_deck_off;
 /* the speed cap, %: tempo x (1 + a raised fader) never goes past it, so the FM-1 never runs out
- * of time (measured): 150, or 100 while USB audio offers four channels (eng_usb4) */
+ * of time (measured): 150, or 100 while USB audio offers four channels (eng_usb4) or the audio streams to a
+ * Bluetooth speaker (eng_bt: its encoding costs about 6 % of the budget, measured) */
 extern volatile uint8_t eng_usb4;
+extern volatile uint8_t eng_bt;             /* set by the platform before eng_render: the audio streams to Bluetooth */
 int eng_speed_cap(void);
 /* stems: set before eng_render (in the same context) to get each voice of chip 0 there too, three
  * int16 per frame (V1 V2 V3), at the chip's level with the fades applied: zeros where the mix is

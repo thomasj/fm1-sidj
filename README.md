@@ -40,7 +40,7 @@ SiDJ has two screens: **SONGS**, the list of tunes on the FM-1, and the **PLAYER
 switches between them. At power-on a short intro plays; any button skips it.
 
 Below, `A` & `B` means: hold `A`, then press `B`. A *voice button* is `HOME`, `SAVE` or `ARP`,
-for voice 1, 2 or 3.
+for voice 1, 2 or 3. The buttons that do something on the screen glow dimly.
 
 ## Songs
 
@@ -55,6 +55,7 @@ for voice 1, 2 or 3.
 | `KNOB 2` | the output: the emulated SID, ASID, both, or the emulated SID with a MIDI clock |
 | `KNOB 3` | USB audio: the mix, or the mix and the three voices |
 | `SAVE` | keep these settings, and this song as the one selected at power-on |
+| `GLO` | the Bluetooth speaker ([below](#bluetooth-speaker)) |
 
 The list is grouped by composer, with each song's length from HVSC. The FM-1 holds over a hundred
 typical HVSC tunes at a time (384 KB, compressed). Add and remove them from the
@@ -160,7 +161,7 @@ carries:
 - **USB:5CH**: the mix plus each voice on its own channel (3 to 5). The voices are stems, with
   the filter and volume in them, and add up to the mix. The tempo stops at 100 % in this mode.
 
-USB audio comes at the chip's own level, whatever `MASTER` is set to.
+USB audio comes at the chip's own level, whatever `MASTER` is set to. It is silent while a Bluetooth speaker streams.
 
 **ASID** sends the tune to real SID hardware: a SidStation, TherapSID, TeensyROM, USBSID-Pico or
 any other [ASID](https://github.com/thomasj/asid-protocol) receiver. The remix plays on the real
@@ -174,6 +175,28 @@ itself. On the `GLO` page, `KNOB 4` puts a wrong tempo right (or sets one when n
 `KNOB 3` moves the clock; `GLO` & `PLAY` turns a click on the beats on or off (off at each
 start). A clock coming in over USB or the MIDI IN jack starts, stops and continues the song, and
 with SID+CLK the tune follows it. More in [SiDJ over MIDI](docs/midi.md#midi-clock).
+
+## Bluetooth speaker
+
+SiDJ plays to a Bluetooth speaker or headphones with the FM-1's own radio. In SONGS, `GLO` opens the
+**BLUETOOTH SPEAKER** screen:
+
+| Control | Function |
+| --- | --- |
+| `REC` | scan (put the speaker in pairing mode first) |
+| `SELECT` | pick a speaker |
+| `PLAY` | connect; wait for STREAMING |
+| `SAVE` | disconnect |
+| `EDIT` | forget the speaker (if it no longer takes the old pairing: pair it again) |
+| `GLO` | back to SONGS |
+
+The FM-1 remembers the speaker: after a restart, select it and press `PLAY` (allow up to about 45
+seconds). While it streams, the jack and USB audio are silent (MIDI carries on), `MASTER` sets the
+speaker's level, and the sound comes a little later. Streaming takes a share of the FM-1's time, so the tempo and
+the fader stop at 100 %, and the very heaviest tunes may break up when remixed. Tested with a Bose
+SoundLink Mini II and a JBL Flip 6. Contributed by chaosz5050, on
+[fm1-base](https://github.com/charlesvestal/fm1-base)'s Bluetooth stack, with UI and performance
+refinements by Thomas Jansson.
 
 ## Screen reader
 
@@ -252,6 +275,8 @@ there too (`brew install --cask docker`). The firmware needs:
 
 - Docker Desktop, running (the JieLi toolchain is Linux x86-64 only)
 - the toolchain: `tools/get_toolchain.sh` installs it to `~/.jieli/toolchain`
+- the Bluetooth stack, a git submodule: clone with `--recursive`, or run
+  `git submodule update --init --recursive`
 - the JieLi AC79 SDK (Apache-2.0; three of its files go into every package):
   `git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK`
 - Python packages: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
@@ -333,7 +358,7 @@ Why reSID 0.16: [docs/engine-choice.md](docs/engine-choice.md).
 | `tools/` | build, package, install, songs, site, release |
 | `firmware/words.tsv`, `web/words/` | the screen reader's words, and the words files built from them (published with the site) |
 | `docs/` | MIDI control ([docs/midi.md](docs/midi.md)), the design, the FM-1 platform ([docs/platform.md](docs/platform.md)), the engine choice |
-| `third_party/` | reSID 0.16 unmodified, the 6502 functional test, licence texts |
+| `third_party/` | reSID 0.16 unmodified, the 6502 functional test, licence texts, fm1-base (a submodule: the Bluetooth stack) and SiDJ's patches to it |
 
 ## Licence
 
@@ -341,9 +366,11 @@ SiDJ is free software: GPL-3.0-only for the firmware, GPL-2.0-or-later for the S
 is built on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (the platform, the
 update loader and the installer), by way of [X0X](https://github.com/charlesvestal/fm1-x0x) by
 charlesvestal, and the SID engine is a port of reSID 0.16 by Dag Lem. The screen reader's firmware
-side is fm1-base's `announce.c` by Charles Vestal (MPL-2.0). File-by-file origins and
-the licence reasoning are in [LICENSING.md](LICENSING.md). It contains no vendor material, no
-Commodore ROMs and nothing from my employer. M-VAVE and FM-1 are trademarks of their owners;
+side is fm1-base's `announce.c` by Charles Vestal (MPL-2.0), and the Bluetooth speaker output uses
+fm1-base's Bluetooth stack (GPL-3.0 or MPL-2.0, with Apache-2.0 and BSD-2-Clause parts). File-by-file
+origins and the licence reasoning are in [LICENSING.md](LICENSING.md). It contains no vendor code
+(the radio's start-up values come from the firmware M-VAVE publishes under Apache-2.0), no Commodore
+ROMs and nothing from my employer. M-VAVE and FM-1 are trademarks of their owners;
 SiDJ is independent of them.
 
 # Author

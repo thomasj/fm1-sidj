@@ -1,0 +1,215 @@
+diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
+--- a/bt/br/bt_acl.c
++++ b/bt/br/bt_acl.c
+@@ -303,6 +303,11 @@
+ static int16_t ba_pcm_acc[BT_SBC_SAMPLES_PER_FRAME * 2] __attribute__((aligned(4)));   /* (sbc_pcm_zero reads it as words) */
+ static uint32_t ba_pcm_cnt;
+ static uint8_t ba_sbc_init_done;
++static uint8_t ba_sbc_conf[4];                     /* the stream's settings the encoder was set up for */
++#ifndef BA_SBC_SAME
++#define BA_SBC_SAME 0                              /* 1: the app's two channels are always the same (a mono mix): the
++                                                    * stream encoded from one (bt_sbc_init_same) */
++#endif
+ 
+ #define BA_MFRAMES 3u                              /* SBC frames a packet: 3 x 105 B (bitpool 46) + 17 B of L2CAP and
+                                                     * media headers in one DH5 (339 B): 115 DH5 a second instead of 172
+@@ -385,6 +390,8 @@
+                                                     * and the stage, so the FM-1's own output stayed muted after a
+                                                     * disconnect, the user 2026-10-20) */
+         ba_pcm_cnt = 0;
++        if (ba.stage != BA_AV_READY)
++            ba_sbc_init_done = 0;                  /* (the next stream is set up anew: its device's bitpool) */
+         ba_live = 0;
+ #if BA_KEEP
+         ba_keep_n = 0;                             /* (the frames of a stream that stopped: not sent) */
+@@ -396,9 +403,18 @@
+         ba_qavg = (bp_mq.w - bp_mq.r) << 8;        /* (the mean from the depth now) */
+     ba_live = 1;
+     ba_qavg += ((int32_t)((bp_mq.w - bp_mq.r) << 8) - (int32_t)ba_qavg) >> 9;
+-    if (!ba_sbc_init_done) {
++    if (!ba_sbc_init_done || !ble_eq(ba_sbc_conf, ba.conf, 4)) {   /* (another device's settings: a switch from one
++                                                                  * to another need not pass a stage that is not ready) */
+         uint8_t bp_max = ba.conf[3] < BA_BITPOOL ? ba.conf[3] : (uint8_t)BA_BITPOOL;   /* (the agreed range) */
+-        bt_sbc_init(&ba_sbc, 44100, bp_max < ba.conf[2] ? ba.conf[2] : bp_max, 1);
++        uint8_t bp = bp_max < ba.conf[2] ? ba.conf[2] : bp_max;
++        if (BA_SBC_SAME)
++            bt_sbc_init_same(&ba_sbc, 44100, bp);
++        else
++            bt_sbc_init(&ba_sbc, 44100, bp, 1);
++        memset(ba_pcm_acc, 0, sizeof ba_pcm_acc);  /* (one channel's: the second half zero, as sbc_pcm_zero reads it) */
++        ble_cpy(ba_sbc_conf, ba.conf, 4);
++        ba_pcm_cnt = 0;                            /* (a frame begun for the settings before: not sent, */
++        ba_mlen = ba_mn = 0;                       /* nor a packet's frames encoded with them) */
+         ba_sbc_init_done = 1;
+     }
+ #if BA_KEEP
+@@ -410,8 +426,12 @@
+         int32_t r = q15_pcm[2u * i + 1u];
+         if (l < -32768) l = -32768; else if (l > 32767) l = 32767;
+         if (r < -32768) r = -32768; else if (r > 32767) r = 32767;
+-        ba_pcm_acc[2u * ba_pcm_cnt] = (int16_t)l;
+-        ba_pcm_acc[2u * ba_pcm_cnt + 1u] = (int16_t)r;
++        if (BA_SBC_SAME)                           /* (one channel: the first half; the second stays zero) */
++            ba_pcm_acc[ba_pcm_cnt] = (int16_t)((l + r) >> 1);
++        else {
++            ba_pcm_acc[2u * ba_pcm_cnt] = (int16_t)l;
++            ba_pcm_acc[2u * ba_pcm_cnt + 1u] = (int16_t)r;
++        }
+         ba_pcm_cnt++;
+         if (ba_pcm_cnt >= BT_SBC_SAMPLES_PER_FRAME) {
+             uint8_t frame[128];
+diff --git a/bt/br/bt_sbc.c b/bt/br/bt_sbc.c
+--- a/bt/br/bt_sbc.c
++++ b/bt/br/bt_sbc.c
+@@ -15,11 +15,70 @@
+  * the 4-subband filter and of the mono / dual channel bit allocation are its others, never taken, so they name the
+  * ones taken and those two functions (with the 4-subband DCT) are not linked: 1.5 KB of flash, the same frames */
+ _Static_assert(BT_SBC_SUBBANDS == 8 && BT_SBC_CHANNELS == 2, "bt_sbc.c: the encoder's 4-subband and mono paths left out");
+-#define SbcAnalysisFilter4 SbcAnalysisFilter8
++static uint8_t sbc_same;                            /* bt_sbc_init_same: one channel's samples, both channels' subbands */
++static void sbc_analysis(SBC_ENC_PARAMS *p, int16_t *pcm);
++static uint32_t sbc_same_scf(SBC_ENC_PARAMS *p);
++#define SBC_SAME_LR sbc_same
++#define SbcAnalysisFilter4 sbc_analysis
++#define SbcAnalysisFilter8 sbc_analysis
+ #define sbc_enc_bit_alloc_mono sbc_enc_bit_alloc_ste
+ #include "sbc/sbc_encoder.c"
+ #undef SbcAnalysisFilter4
++#undef SbcAnalysisFilter8
+ #undef sbc_enc_bit_alloc_mono
++/* bt_sbc_init_same: the filter runs on the one channel (its state laid out for one: bt_sbc_init_same), its subbands
++ * [block][subband]; sbc_same_scf, which SBC_Encode calls next, lays them out as two channels */
++static void sbc_analysis(SBC_ENC_PARAMS *p, int16_t *pcm)
++{
++    if (!sbc_same) {
++        SbcAnalysisFilter8(p, pcm);
++        return;
++    }
++    p->s16NumOfChannels = 1;
++    SbcAnalysisFilter8(p, pcm);
++    p->s16NumOfChannels = 2;
++}
++static uint32_t sbc_scf_of(int32_t max)            /* a subband's scale factor from its largest value (SBC_Encode's) */
++{
++    uint32_t n = max > 0x800000 ? 9u : 0u;
++    while (n < 15u && max > (int32_t)(0x8000 << n))
++        n++;
++    return n;
++}
++/* What SBC_Encode finds for two channels that are the same, L = R = x: each channel's scale factor s; in joint stereo
++ * the sum (x + x) >> 1 = x (scale factor s) and the difference 0 (scale factor 0), so a subband but the last is joined
++ * when s + s > s + 0, that is s > 0: x and 0 in its two slots, scale factors s and 0. The others carry x twice, s
++ * twice. The subbands [block][subband] laid out as [block][channel][subband], from the last block back, so in place
++ * -> the largest scale factor */
++static uint32_t sbc_same_scf(SBC_ENC_PARAMS *p)
++{
++    enum { SB = BT_SBC_SUBBANDS };
++    int32_t *sb = p->s32SbBuffer, max, v, b, k;
++    int16_t *scf = p->as16ScaleFactor;
++    uint32_t top = 0, s;
++    for (k = 0; k < SB; k++) {
++        for (max = 0, b = 0; b < BT_SBC_BLOCKS; b++) {
++            v = sb[SB * b + k];
++            if (v < 0) v = -v;
++            if (v > max) max = v;
++        }
++        s = sbc_scf_of(max);
++        if (s > top) top = s;
++        p->as16Join[k] = (int16_t)(k < SB - 1 && s > 0u);
++        scf[k] = (int16_t)s;
++        scf[SB + k] = p->as16Join[k] ? 0 : (int16_t)s;
++    }
++    for (b = BT_SBC_BLOCKS - 1; b >= 0; b--) {
++        int32_t t[SB];
++        for (k = 0; k < SB; k++)
++            t[k] = sb[SB * b + k];
++        for (k = 0; k < SB; k++) {
++            sb[2 * SB * b + k] = t[k];
++            sb[2 * SB * b + SB + k] = p->as16Join[k] ? 0 : t[k];
++        }
++    }
++    return top;
++}
+ #include "sbc/sbc_packing.c"
+ 
+ /* Silence (2026-11-01, on the FM-1: a stopped FM-1 streaming to headphones spent ~25 % of a 32-frame mix block
+@@ -56,7 +115,7 @@
+     return 4u + 8u + ((joint_stereo ? 8u : 0u) + 16u * (uint32_t)bitpool + 7u) / 8u;
+ }
+ 
+-void bt_sbc_init(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool, uint8_t joint_stereo)
++static void sbc_init(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool, uint8_t joint_stereo, uint8_t same)
+ {
+     SBC_ENC_PARAMS *p = &ctx->p;
+     uint32_t len;
+@@ -74,10 +133,25 @@
+     p->u16BitRate = (uint16_t)((8u * len * sample_rate / 128u + 999u) / 1000u);
+     p->Format = SBC_FORMAT_GENERAL;
+     SBC_Encoder_Init(p);
++    sbc_same = same;
++    if (same)                                       /* (the filter's state for one channel, as SBC_Encoder_Init sets it
++                                                     * for mono: sbc_analysis runs it so) */
++        EncMaxShiftCounter = ((ENC_VX_BUFFER_SIZE - 8 * 10) >> 3) << 3;
++    SbcAnalysisInit();
+     p->s16BitPool = bitpool;                        /* (exactly the agreed one: the rate's rounding may not land on it) */
+     sbc_sil.prev_zero = 0, sbc_sil.len = 0;         /* (silence: from the next frames, encoded as they come) */
+ }
+ 
++void bt_sbc_init(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool, uint8_t joint_stereo)
++{
++    sbc_init(ctx, sample_rate, bitpool, joint_stereo, 0);
++}
++
++void bt_sbc_init_same(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool)
++{
++    sbc_init(ctx, sample_rate, bitpool, 1, 1);
++}
++
+ uint32_t bt_sbc_encode(struct bt_sbc_ctx *ctx, const int16_t *pcm, uint8_t *out)
+ {
+     SBC_ENC_PARAMS *p = &ctx->p;
+diff --git a/bt/br/bt_sbc.h b/bt/br/bt_sbc.h
+--- a/bt/br/bt_sbc.h
++++ b/bt/br/bt_sbc.h
+@@ -20,7 +20,12 @@
+ 
+ /* the encoder set: sample rate 44100 or 48000, bitpool 2..53 (the stream's agreed maximum), joint stereo or stereo */
+ void bt_sbc_init(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool, uint8_t joint_stereo);
+-/* one frame from 128 stereo samples (16-bit, L R interleaved) into out -> its bytes */
++/* the same, joint stereo, for an app whose two channels are always the same (a mono mix): the samples given as one
++ * channel, the analysis filter and the scale factors found once for both. The frames are those bt_sbc_init's
++ * joint stereo gives for L = R, byte for byte, at about 70 % of its time */
++void bt_sbc_init_same(struct bt_sbc_ctx *ctx, uint32_t sample_rate, uint8_t bitpool);
++/* one frame from 128 stereo samples (16-bit, L R interleaved; bt_sbc_init_same: 128 samples, the buffer's second half
++ * zero) into out -> its bytes */
+ uint32_t bt_sbc_encode(struct bt_sbc_ctx *ctx, const int16_t *pcm, uint8_t *out);
+ /* a frame's length for this bitpool (44.1 / 48 kHz, 16 blocks, 8 subbands) */
+ uint32_t bt_sbc_frame_len(uint8_t bitpool, uint8_t joint_stereo);
+diff --git a/bt/br/sbc/sbc_encoder.c b/bt/br/sbc/sbc_encoder.c
+--- a/bt/br/sbc/sbc_encoder.c
++++ b/bt/br/sbc/sbc_encoder.c
+@@ -59,6 +59,14 @@
+     SbcAnalysisFilter8(pstrEncParams, input);
+   }
+ 
++#ifdef SBC_SAME_LR
++  /* fm1-base (2026-11-30): modified from AOSP's file: the two channels the same (bt_sbc.c bt_sbc_init_same), the scale
++   * factors and the joint stereo choice written from one channel's subbands, as the steps below would find them */
++  if (SBC_SAME_LR) {
++    maxBit = sbc_same_scf(pstrEncParams);
++    goto same_lr_done;
++  }
++#endif
+   /* compute the scale factor, and save the max */
+   ps16ScfL = pstrEncParams->as16ScaleFactor;
+   s32Ch = pstrEncParams->s16NumOfChannels * s32NumOfSubBands;
+@@ -160,6 +168,9 @@
+   }
+ #endif
+ 
++#ifdef SBC_SAME_LR
++same_lr_done:
++#endif
+   pstrEncParams->s16MaxBitNeed = (int16_t)maxBit;
+ 
+   /* bit allocation */

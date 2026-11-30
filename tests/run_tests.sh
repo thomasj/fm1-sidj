@@ -37,6 +37,13 @@ build/host/asid_test
 echo "== enc_test (the encoder decoder: one click, one step, slow or fast)"
 $CC -O2 -Wall -Wextra -std=c11 -o build/host/enc_test tests/enc_test.c
 build/host/enc_test
+echo "== bt_sbc_same_test (the Bluetooth stream from the mono mix: joint stereo's frames, byte for byte)"
+if [ -f build/gen/fm1-base/bt/br/bt_sbc.c ]; then
+    $CC -O2 -Wall -std=c11 -Ibuild/gen -Ibuild/gen/fm1-base/bt/br -o build/host/bt_sbc_same_test tests/bt_sbc_same_test.c
+    build/host/bt_sbc_same_test
+else
+    echo "  skip (run ./build.sh first: it makes the patched fm1-base in build/gen)"
+fi
 echo "== storage_test"
 $CC -O1 -w -Ifirmware/src -o build/host/storage_test tests/storage_test.c
 build/host/storage_test
@@ -62,7 +69,7 @@ done
 # the same scenarios under AddressSanitizer and UndefinedBehaviorSanitizer: an out-of-bounds write
 # in the UI or the engine lands in the C64's RAM on the FM-1 (the scopes' correlation once did)
 echo "== host scenarios, sanitized"
-if $CC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -std=c99 -w -DSIDJ_HOST -Ifirmware/src -Isid -Ibuild/gen \
+if $CC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -std=c99 -w -DSIDJ_HOST -DSIDJ_VERSION='"san"' -Ifirmware/src -Isid -Ibuild/gen \
        -o build/host/sidj_host_san host/sidj_host.c sid/sid.c sid/sid_tables.c firmware/src/app/engine.c \
        firmware/src/app/remix.c firmware/src/app/asid.c firmware/src/c64/cpu6502.c firmware/src/c64/c64.c \
        firmware/src/c64/sidfile.c -lm 2>/dev/null; then

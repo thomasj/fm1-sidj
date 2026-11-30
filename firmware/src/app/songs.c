@@ -376,7 +376,10 @@ static void songs_service(void)
                                                              * underruns, overruns, missed, stalls (4 each); MASTER: lowest, highest
                                                              * reading (2 each), jumps, reads (4 each), gain (2); the C64's clock
                                                              * (1 NTSC), 0, tempo, vinyl (signed); VDC14, SYSVDD; 1 if the clock was raised
-                                                             * from V16's boot loader's 320 MHz; the windows restart */
+                                                             * from V16's boot loader's 320 MHz; following a clock (1), its
+                                                             * error (4), speed (2); 1 while it streams to a Bluetooth
+                                                             * speaker, the speaker's state (plat.h SIDJ_BT_*), the first
+                                                             * row's name (16, 0-ended); the windows restart */
         uint32_t mean, peak, ua[6], ms[5], i;
         plat_cpu_stats(&mean, &peak);
         out[0] = (uint8_t)mean; out[1] = (uint8_t)(mean >> 8); out[2] = (uint8_t)peak; out[3] = (uint8_t)(peak >> 8);
@@ -395,7 +398,14 @@ static void songs_service(void)
         out[58] = eng_follow; wr32(out + 59, (uint32_t)eng_follow_err_us);   /* following a clock: the tune's
                                              * pulse against the clock's (us, signed), its speed (Q12) */
         out[63] = (uint8_t)eng_follow_speed; out[64] = (uint8_t)(eng_follow_speed >> 8);
-        sx_reply(0x40 | SX_STATS, out, 65);
+        out[65] = eng_bt;
+        out[66] = (uint8_t)sidj_bt_state();
+        {
+            const char *nm = sidj_bt_rows() ? sidj_bt_name(0) : "";
+            for (i = 0; i < 15 && nm[i]; i++) out[67 + i] = (uint8_t)nm[i];
+            for (; i < 16; i++) out[67 + i] = 0;
+        }
+        sx_reply(0x40 | SX_STATS, out, 83);
         break;
     }
     case SX_OUTPUT:                                         /* mode (0 SID, 1 ASID, 2 both, 3 SID and MIDI clock) -> status; not saved */

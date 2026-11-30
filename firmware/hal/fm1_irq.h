@@ -82,6 +82,8 @@ static void fm1_irq_attach(uint32_t n, void (*h)(void), uint32_t prio)   /* IRQs
 }
 static void fm1_irq_mask(uint32_t n) { FM1_ICFG(n) &= ~(1u << ((n & 7u) * 4u)); }
 
+static inline void fm1_irq_unmask(uint32_t n) { FM1_ICFG(n) |= 1u << ((n & 7u) * 4u); }
+
 static void fm1_irq_enable_all(void)
 {
     fm1_icfg_set(fm1_icfg() | 0x100u);
