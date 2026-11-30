@@ -616,7 +616,8 @@ static void ui_rx_knob(int k, int32_t d, int enc)
         if (eng_deck_off && k < 2) { ui_warn("RSID: NO TEMPO OR PITCH", 0); break; }
         if (k < 2 && d > 0 && (k == 1 ? eng_vinyl >= 0 : 1)   /* up at the cap: say why it stops */
             && (uint32_t)eng_tempo * (uint32_t)(1000 + (eng_vinyl > 0 ? eng_vinyl : 0)) >= (uint32_t)eng_speed_cap() * 1000u - 1000u) {
-            ui_warn(eng_usb4 ? "NO FASTER: 100 % WITH USB MIX + VOICES" : "NO FASTER: 150 % (TEMPO X PITCH)", 0);
+            ui_warn(eng_usb4 ? "NO FASTER: 100 % WITH USB MIX + VOICES" : eng_bt ? "NO FASTER: 100 % WHILE ON BLUETOOTH" :
+                    "NO FASTER: 150 % (TEMPO X PITCH)", 0);
             break;
         }
         if (k == 2) {                       /* SID+CLK: the clock's offset, ms (kept with the song): not the remix */

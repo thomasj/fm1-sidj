@@ -67,7 +67,7 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
     int32_t m = (int32_t)master_q12;
     dbg.in_audio = 1;
 #if FELUCCA_UAC
-    uac_render_start();
+    uac_render_start(eng_bt);               /* streaming to Bluetooth: USB audio silent, its time to the speaker */
 #endif
 #if FELUCCA_UAC_STEMS
     /* the voices only while the computer records four channels: not for an RSID (its own
@@ -87,7 +87,8 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
     }
     for (i = 0; i < HALF_WORDS; i++)        /* the jack: MASTER, as eng_render applied it before */
         o[i] = ((o[i] >> 5) * m) >> 8;
-    if (sidj_bt_feed(o, HALF_FRAMES))
+    eng_bt = (uint8_t)sidj_bt_feed(o, HALF_FRAMES);   /* (streaming: the speed cap 100 % from the next render) */
+    if (eng_bt)
         memset(o, 0, HALF_WORDS * sizeof *o);
     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     {
