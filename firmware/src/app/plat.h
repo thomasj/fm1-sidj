@@ -30,6 +30,11 @@ uint32_t plat_master(void);                 /* MASTER pot, 0..4096 gain Q12 */
 void plat_leds(uint32_t buttons, uint32_t keys);   /* lit: bit B_*, bit key */
 void plat_leds_dim(uint32_t buttons);       /* the buttons that do something now (bit B_*): a dim glow where not lit */
 
+/* the Bluetooth speaker, as the UI sees it: bt_speaker.c on the FM-1 (fm1-base's stack), a stand-in in the
+ * simulator (host/sidj_host.c). The list's rows: the remembered speakers first, then those a scan found */
+enum { SIDJ_BT_OFF, SIDJ_BT_SCANNING, SIDJ_BT_FOUND, SIDJ_BT_NONE, SIDJ_BT_CONNECTING, SIDJ_BT_CONNECTED, SIDJ_BT_SETUP,
+       SIDJ_BT_STREAMING, SIDJ_BT_REFUSED, SIDJ_BT_NO_LAST, SIDJ_BT_FAILED, SIDJ_BT_READY };   /* sidj_bt_state */
+
 /* USB / TRS MIDI in, as 4-byte USB-MIDI event packets (cable 0); out to USB */
 int plat_midi_in(uint32_t *pkt);            /* 1 = got one */
 void plat_midi_out(uint32_t pkt);           /* from the audio context too */

@@ -1,0 +1,83 @@
+# the Bluetooth speaker's screen against the simulator's stand-in: GLO in SONGS opens it, REC scans, SELECT
+# picks, PLAY connects (the speaker remembered, the tempo then held to 100 %), SAVE disconnects, EDIT forgets,
+# GLO back to SONGS; the screen reader says it
+sid @SID1@ 30
+btmem Bose_SoundLink
+btfound JBL_Flip_5
+btfound Marshall_Emberton
+btfound AirPods_Pro
+listen
+wait 4500
+expect mode 0
+tap GLO
+wait 300
+expect btscreen 1
+said BLUETOOTH SPEAKER
+expect btrows 1
+shot bt_remembered.png
+tap REC
+wait 300
+expect btstate 1
+shot bt_scanning.png
+wait 1600
+expect btstate 2
+expect btrows 4
+turn SELECT 1
+wait 300
+said JBL Flip 5
+shot bt_found.png
+tap PLAY
+wait 300
+expect btstate 4
+said CONNECTING
+wait 1700
+expect btstate 7
+said STREAMING
+expect btrows 4
+shot bt_streaming.png
+# another remembered speaker while one streams: it switches to it
+turn SELECT 1
+tap PLAY
+wait 300
+expect btstate 4
+wait 1700
+expect btstate 7
+said STREAMING
+# a knob turned here does nothing, and is not kept for the screen after it
+turn K1 5
+wait 300
+# while it streams: the tempo held to 100 %
+tap GLO
+wait 300
+expect btscreen 0
+tap PLAY
+wait 500
+expect playing 1
+tap GLO
+turn K1 10
+wait 300
+expect tempo 100
+tap SEQ
+wait 300
+tap GLO
+wait 300
+expect btscreen 1
+tap SAVE
+wait 300
+expect btstate 11
+# a connect that fails, then a speaker forgotten
+btfail
+tap PLAY
+wait 1300
+expect btstate 10
+said NO ANSWER
+shot bt_failed.png
+turn SELECT 1
+tap EDIT
+wait 300
+expect btrows 3
+tap GLO
+wait 300
+expect btscreen 0
+expect mode 0
+said SONGS

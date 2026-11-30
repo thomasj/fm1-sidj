@@ -48,6 +48,8 @@
  *   peakreset                    forget the peak
  *   mark                         remember the frame count and the scopes' (expect dframes, dscope)
  *   reboot                       re-run boot from the simulated flash (persistence test)
+ *   btmem NAME | btfound NAME | btfail   the Bluetooth stand-in: a remembered speaker, one a scan finds (_ a space),
+ *                                the next connect failing; expect btstate (SIDJ_BT_*), btscreen, btrows
  *   echo TEXT
  *   listen | where | said TEXT | quiet   the screen reader: a reader's HELLO kept up, its WHERE, a SAY since
  *                                the last check holding TEXT, none since it; speakdump: every screen's text
@@ -286,6 +288,59 @@ static void host_hello(void)                /* a reader's HELLO, as the page sen
     static const uint8_t h[] = {0x7D, 0x53, 0x52, 1, 1};
     ann_frame(h, sizeof h, plat_ms());
 }
+/* the Bluetooth speaker, stood in for (plat.h SIDJ_BT_*; bt_speaker.c on the FM-1): `btmem NAME` a remembered
+ * speaker, `btfound NAME` one a scan finds (_ for a space), `btfail` the next connect fails. A scan lists the found
+ * ones after 1.5 s; a connect makes the speaker the first remembered one and streams after 1 s and 0.5 s */
+#define HBT_N 6
+static struct { char mem[HBT_N][17], found[HBT_N][17]; uint32_t nmem, nfound, shown, state, t, fail; } hbt;
+static void hbt_name(char *d, const char *s) { int i; for (i = 0; i < 16 && s[i]; i++) d[i] = s[i] == '_' ? ' ' : s[i]; d[i] = 0; }
+static void hbt_tick(void)
+{
+    uint32_t now = plat_ms();
+    if (hbt.state == SIDJ_BT_SCANNING && now - hbt.t >= 1500u) { hbt.shown = hbt.nfound; hbt.state = hbt.nfound ? SIDJ_BT_FOUND : SIDJ_BT_NONE; }
+    if (hbt.state == SIDJ_BT_CONNECTING && now - hbt.t >= 1000u) { hbt.state = hbt.fail ? SIDJ_BT_FAILED : SIDJ_BT_SETUP; hbt.fail = 0; hbt.t = now; }
+    if (hbt.state == SIDJ_BT_SETUP && now - hbt.t >= 500u) hbt.state = SIDJ_BT_STREAMING;
+}
+static uint32_t sidj_bt_state(void) { hbt_tick(); return hbt.state; }
+static uint32_t sidj_bt_rows(void) { return hbt.nmem + hbt.shown; }
+static int sidj_bt_remembered(uint32_t row) { return row < hbt.nmem; }
+static const char *sidj_bt_name(uint32_t row)
+{
+    return row < hbt.nmem ? hbt.mem[row] : row < hbt.nmem + hbt.shown ? hbt.found[row - hbt.nmem] : "";
+}
+static int sidj_bt_active(uint32_t row)
+{
+    uint32_t st = sidj_bt_state();
+    return row == 0 && hbt.nmem && st >= SIDJ_BT_CONNECTING && st <= SIDJ_BT_STREAMING;
+}
+static const char *sidj_bt_failure(void) { return "NO ANSWER"; }
+static void sidj_bt_scan(void) { hbt.state = SIDJ_BT_SCANNING; hbt.t = plat_ms(); hbt.shown = 0; }
+static void sidj_bt_connect(uint32_t row)
+{
+    char n[17];
+    uint32_t i;
+    if (row >= sidj_bt_rows()) return;
+    memcpy(n, sidj_bt_name(row), sizeof n);
+    if (row >= hbt.nmem) {                    /* a found one: remembered from now, first */
+        i = row - hbt.nmem;
+        memmove(hbt.found[i], hbt.found[i + 1], (hbt.nfound - i - 1) * sizeof hbt.found[0]);
+        hbt.nfound--; hbt.shown--;
+        if (hbt.nmem < HBT_N) hbt.nmem++;
+        row = hbt.nmem - 1;
+    }
+    memmove(hbt.mem[1], hbt.mem[0], row * sizeof hbt.mem[0]);
+    memcpy(hbt.mem[0], n, sizeof n);
+    hbt.state = SIDJ_BT_CONNECTING; hbt.t = plat_ms();
+}
+static void sidj_bt_disconnect(void) { hbt.state = hbt.nmem ? SIDJ_BT_READY : SIDJ_BT_OFF; }
+static void sidj_bt_forget(uint32_t row)
+{
+    if (row >= hbt.nmem) return;
+    memmove(hbt.mem[row], hbt.mem[row + 1], (hbt.nmem - row - 1) * sizeof hbt.mem[0]);
+    hbt.nmem--;
+    if (!hbt.nmem && hbt.state == SIDJ_BT_READY) hbt.state = SIDJ_BT_OFF;
+}
+
 static void songs_changed(void);
 static int songs_play_request(int k, int subsong);
 #include "../firmware/src/app/songs.c"
@@ -395,6 +450,7 @@ static void run_ms(uint32_t ms)
         while (audio_due_ms <= (double)now_ms) {
             double t0 = now_ns(), dt;
             uint32_t k;
+            eng_bt = sidj_bt_state() == SIDJ_BT_STREAMING;   /* (the stand-in streaming: the engine's cap as on the FM-1) */
             eng_render(blk, 256, master);
             host_frames += 256;
             dt = now_ns() - t0;
@@ -500,6 +556,9 @@ static int expect(const char *what, const char *val)
     else if (!strcmp(what, "dframes")) have = (long)(c64.frames - mark_frames);
     else if (!strcmp(what, "dscope")) have = (long)(eng_scope_n - mark_scope);
     else if (!strcmp(what, "tempo")) have = eng_tempo;
+    else if (!strcmp(what, "btstate")) have = (long)sidj_bt_state();   /* plat.h SIDJ_BT_* */
+    else if (!strcmp(what, "btscreen")) have = bt_screen;
+    else if (!strcmp(what, "btrows")) have = (long)sidj_bt_rows();
     else if (!strcmp(what, "usb4")) have = usb_wide + 10 * eng_usb4;   /* the format and the engine's cap: 11 or 0 */
     else if (!strcmp(what, "vinyl")) have = eng_vinyl;
     else if (!strncmp(what, "shift", 5) && v >= 0 && v < 3) have = rx.v[v].shift_on ? rx.v[v].shift_semi : -99;
@@ -657,7 +716,10 @@ int main(int argc, char **argv)
             uint32_t off = (uint32_t)strtoul(a, 0, 0), n = (uint32_t)strtoul(b, 0, 0);
             if (off + n > sizeof pool) { printf("line %d: poolwrite past the pool\n", lineno); return 2; }
             memset(pool + off, (int)strtoul(c, 0, 0), n);
-        } else if (!strcmp(cmd, "songdel")) {
+        } else if (!strcmp(cmd, "btmem") && hbt.nmem < HBT_N) hbt_name(hbt.mem[hbt.nmem++], a);
+        else if (!strcmp(cmd, "btfound") && hbt.nfound < HBT_N) hbt_name(hbt.found[hbt.nfound++], a);
+        else if (!strcmp(cmd, "btfail")) hbt.fail = 1;
+        else if (!strcmp(cmd, "songdel")) {
             if (song_delete(atoi(a))) { printf("line %d: song_delete %s failed\n", lineno, a); return 2; }
             songs_changed();
         } else if (!strcmp(cmd, "wav")) { snprintf(out, sizeof out, "%s/%s", dir, a); wav_open(out); }

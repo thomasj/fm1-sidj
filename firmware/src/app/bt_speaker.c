@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Chaosz (chaosz5050) */
 /* SiDJ adapter for the fm1-base BR/EDR and A2DP source stack. */
 #define FELUCCA_BT_AUDIO 1
 #define FELUCCA_BT_AFH 1
@@ -57,12 +58,33 @@ static int settings_save(void);
 
 #define SIDJ_BT_MAX_ATTEMPTS 5u
 #define SIDJ_BT_RETRY_MS 4000u
-static uint8_t sidj_bt_attempts;
-static uint32_t sidj_bt_attempt_at;
+#define SIDJ_BT_REPAGE_MS 1000u             /* a link let go to the page after it: the detach (bt_page.c, 300 ms) and
+                                             * the speaker's own letting go */
+static uint8_t sidj_bt_attempts, sidj_bt_pend;
+static uint32_t sidj_bt_attempt_at, sidj_bt_pend_at;
+
+/* mem[0] paged: at once, or with a link up once it is let go. A page that stops the link (bta_page) leaves the
+ * speaker waiting on it, the new page unanswered until it times out: LINK LOST (the user 2026-11-29) */
+static void sidj_bt_take(void)
+{
+    ba.rejoin = 0;                          /* (not back to the one before) */
+    if (bti_busy() && bti.mode == BTI_M_CONN) {
+        bta_hangup();                       /* (the detach sent; sidj_bt_poll pages when the run is over) */
+        sidj_bt_attempts = 0;
+        sidj_bt_pend = 1;
+        sidj_bt_pend_at = fm1_ms;
+        return;
+    }
+    sidj_bt_pend = 0;
+    sidj_bt_attempts = 1;
+    sidj_bt_attempt_at = fm1_ms;
+    (void)bta_page(bta.mem[0].addr);
+}
 
 static void sidj_bt_disconnect(void)
 {
     sidj_bt_attempts = 0;
+    sidj_bt_pend = 0;
     ba.rejoin = 0;
     bta_hangup();
 }
@@ -74,28 +96,42 @@ static void sidj_bt_scan(void)
     bta_scan(1);
 }
 
+static int sidj_bt_active(uint32_t row);
+
 static void sidj_bt_connect(uint32_t row)
 {
-    if (bti_busy() || sidj_bt_attempts)
+    if (row >= bta_rows() || sidj_bt_active(row))
+        return;                             /* (the one connected already: nothing to do) */
+    if (bti_busy()) {                       /* a link up: another speaker taken straight over, as fm1-base's own
+                                             * screen does (bta_page stops the run it finds) */
+        uint32_t st = bta_state();
+        if (st < BTA_S_PAGING || st > BTA_S_STREAMING)
+            return;                         /* (a scan running: nothing) */
+    } else if (sidj_bt_attempts)
         return;
     sidj_bt_start();
-    sidj_bt_attempts = 1;
-    sidj_bt_attempt_at = fm1_ms;
-    if (bta.nmem && row == 0)
-        (void)bta_page(bta.mem[0].addr);
-    else
-        bta_pick_row(row);
+    if (!(bta.nmem && row == 0)) {          /* (the row's speaker made mem[0], as bta_pick_row does) */
+        int r = bta_row(row);
+        if (r >= 0)
+            bta_front((uint32_t)r);
+        else if (r > -1 - (int)BTA_DEVS && (uint32_t)(-1 - r) < bta.n)
+            bta_remember(bta.d[-1 - r].addr, bta.d[-1 - r].name);
+        else
+            return;
+    }
+    sidj_bt_take();
 }
 
-static void sidj_bt_forget(uint32_t row)
+static void sidj_bt_forget(uint32_t row)     /* a remembered speaker forgotten, its pairing with it; the one connected
+                                             * let go first (the list only: safe with a link up) */
 {
-    if (bti_busy() || sidj_bt_attempts)
+    int saved = row < bta_rows() ? bta_row(row) : -1;
+    if (saved < 0)
         return;
-    int saved = bta_row(row);
-    if (saved >= 0) {
-        bta_forget((uint32_t)saved);
-        bta.tried = 0;
-    }
+    if (sidj_bt_active(row) || sidj_bt_attempts || sidj_bt_pend)
+        sidj_bt_disconnect();
+    bta_forget((uint32_t)saved);
+    bta.tried = 0;
 }
 
 static void sidj_bt_poll(void)
@@ -110,6 +146,11 @@ static void sidj_bt_poll(void)
     }
     if (bta.mode == BTA_OFF)
         return;
+    if (sidj_bt_pend) {                     /* (a link being let go: then mem[0] paged) */
+        if (!bti_busy() && fm1_ms - sidj_bt_pend_at >= SIDJ_BT_REPAGE_MS)
+            sidj_bt_take();
+        return;
+    }
     if (bta_rejoin()) {
         sidj_bt_attempt_at = fm1_ms;
     } else if (bta_state() == BTA_S_STREAMING || !bta.tried) {
@@ -132,14 +173,14 @@ static void sidj_bt_poll(void)
 static const char *sidj_bt_failure(void)
 {
     if (sidj_bt_attempts)
-        return "Retrying connection...";
+        return "RETRYING...";
     if (bp_ssp.st == BTP_FAILED)
-        return "Pairing rejected";
+        return "PAIRING REFUSED";
     if (bta_seen == BTA_W_REFUSED)
-        return "Audio setup failed";
+        return "AUDIO FAILED";
     if (!bp.page_ids)
-        return "Speaker did not answer";
-    return "Bluetooth link lost";
+        return "NO ANSWER";
+    return "LINK LOST";
 }
 
 static int sidj_bt_feed(const int32_t *pcm, uint32_t frames)
@@ -155,4 +196,26 @@ static int sidj_bt_feed(const int32_t *pcm, uint32_t frames)
         streaming = bt_audio_feed(q15, count);
     }
     return streaming;
+}
+
+/* the UI's view (plat.h SIDJ_BT_*): the same states as fm1-base's BTA_S_*, the rows as bta_rows / bta_row give them */
+_Static_assert(BTA_S_OFF == SIDJ_BT_OFF && BTA_S_SCANNING == SIDJ_BT_SCANNING && BTA_S_FOUND == SIDJ_BT_FOUND &&
+               BTA_S_NONE == SIDJ_BT_NONE && BTA_S_PAGING == SIDJ_BT_CONNECTING && BTA_S_LINKED == SIDJ_BT_CONNECTED &&
+               BTA_S_SETUP == SIDJ_BT_SETUP && BTA_S_STREAMING == SIDJ_BT_STREAMING && BTA_S_REFUSED == SIDJ_BT_REFUSED &&
+               BTA_S_NO_LAST == SIDJ_BT_NO_LAST && BTA_S_FAILED == SIDJ_BT_FAILED && BTA_S_READY == SIDJ_BT_READY,
+               "bt_speaker.c: fm1-base's states as plat.h's");
+static uint32_t sidj_bt_state(void) { return sidj_bt_pend ? BTA_S_PAGING : bta_state(); }   /* (let go to connect: connecting) */
+static uint32_t sidj_bt_rows(void) { return bta_rows(); }
+static int sidj_bt_remembered(uint32_t row) { return row < bta_rows() && bta_row(row) >= 0; }
+static const char *sidj_bt_name(uint32_t row)
+{
+    int r;
+    if (row >= bta_rows()) return "";
+    r = bta_row(row);
+    return r >= 0 ? bta.mem[r].name : bta_dev_name((uint32_t)(-1 - r));
+}
+static int sidj_bt_active(uint32_t row)     /* the speaker a connection is with (the last remembered one, row 0) */
+{
+    uint32_t st = bta_state();
+    return row == 0 && bta.nmem && (sidj_bt_pend || (st >= BTA_S_PAGING && st <= BTA_S_STREAMING));
 }

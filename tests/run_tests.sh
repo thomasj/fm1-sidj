@@ -69,7 +69,7 @@ done
 # the same scenarios under AddressSanitizer and UndefinedBehaviorSanitizer: an out-of-bounds write
 # in the UI or the engine lands in the C64's RAM on the FM-1 (the scopes' correlation once did)
 echo "== host scenarios, sanitized"
-if $CC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -std=c99 -w -DSIDJ_HOST -Ifirmware/src -Isid -Ibuild/gen \
+if $CC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -std=c99 -w -DSIDJ_HOST -DSIDJ_VERSION='"san"' -Ifirmware/src -Isid -Ibuild/gen \
        -o build/host/sidj_host_san host/sidj_host.c sid/sid.c sid/sid_tables.c firmware/src/app/engine.c \
        firmware/src/app/remix.c firmware/src/app/asid.c firmware/src/c64/cpu6502.c firmware/src/c64/c64.c \
        firmware/src/c64/sidfile.c -lm 2>/dev/null; then

@@ -88,6 +88,7 @@ static struct {
 } ui;
 static uint32_t sp_turn_t;                  /* the screen reader: when a knob or a CC last moved a value (speak) ... */
 static int sp_turn_k = -1;                  /* ... and which knob (0 .. 3; -1: a CC) */
+static uint8_t sp_again;                    /* the screen said whole on the next frame (back from the Bluetooth screen) */
 #define NLANES 17                           /* the keys' sources: MIDI channels 1 .. 16, the FM-1's keys */
 #define KB_LANE 16
 static struct { uint32_t on[4], age; uint8_t sound; } lane[NLANES];   /* held notes; sound: note + 1, 0 */
@@ -704,59 +705,60 @@ static void ui_songs_knob(int k, int32_t d)
     ui.dirty_status = 1;
 }
 
-#ifndef SIDJ_HOST
+/* the Bluetooth speaker's screen (GLO in SONGS): its state, its input; drawn by ui_bt_draw (below, with the other
+ * screens), said by ui_bt_speak. The speaker comes through plat.h's sidj_bt_* (bt_speaker.c, or the simulator's) */
 static uint8_t bt_screen;
-static int bt_row;
+static uint8_t bt_said;                     /* the screen reader has said the Bluetooth screen since it opened */
+static int bt_row;                          /* the row under the cursor */
 static uint32_t bt_draw_at;
 
 static void ui_bt_input(uint32_t pressed)
 {
+    int rows, step;
     if (pressed & ((1u << B_GLO) | (1u << B_SEQ))) {
         bt_screen = 0;
         lcd_fill(0, 0, 240, 240, C_BLACK);
         ui.dirty_top = ui.dirty_list = ui.dirty_status = 1;
+        sp_again = 1;                       /* (the screen reader: SONGS again) */
         return;
     }
     if (pressed & (1u << B_REC)) {
         sidj_bt_scan();
         bt_row = 0;
     }
-    int rows = (int)bta_rows();
-    int step = ui_enc(EN_SELECT);
+    rows = (int)sidj_bt_rows();
+    step = (int)ui_enc(EN_SELECT);
     if (rows > 0)
         bt_row = (bt_row + step % rows + rows) % rows;
-    if ((pressed & (1u << B_PLAY)) && rows > 0)
+    for (int e = EN_SELECT + 1; e < NE; e++)
+        (void)ui_enc(e);                    /* (the other knobs do nothing here: not kept for the screen after it) */
+    if ((pressed & (1u << B_PLAY)) && rows > 0) {
         sidj_bt_connect((uint32_t)bt_row);
+        bt_row = 0;                         /* (it becomes the first remembered speaker) */
+    }
     if (pressed & (1u << B_SAVE))
         sidj_bt_disconnect();
-    if ((pressed & (1u << B_EDIT)) && rows > 0)
+    if ((pressed & (1u << B_EDIT)) && rows > 0 && sidj_bt_remembered((uint32_t)bt_row))
         sidj_bt_forget((uint32_t)bt_row);
+    rows = (int)sidj_bt_rows();
+    if (bt_row >= rows) bt_row = rows ? rows - 1 : 0;
 }
 
-static void ui_bt_draw(uint32_t now)
+static const char *bt_state_text(void)      /* the link's state, as the screen shows it */
 {
-    static const char *const labels[] = {
-        "REC to scan", "Scanning...", "Select a speaker", "No speakers found",
-        "Connecting...", "Link established", "Setting up audio...", "Streaming",
-        "Speaker refused audio", "REC to scan", "Could not connect", "Ready"
-    };
-    if (now - bt_draw_at < 200u)
-        return;
-    bt_draw_at = now;
-    draw_text_box(0, 22, 240, &FONT_M, "Bluetooth speaker", C_WHITE, 1);
-    uint32_t state = bta_state();
-    draw_text_box(0, 62, 240, &FONT_S, state == BTA_S_FAILED ? sidj_bt_failure() : labels[state], C_HI, 1);
-    const char *name = "";
-    if (bt_row < (int)bta_rows()) {
-        int row = bta_row((uint32_t)bt_row);
-        name = row >= 0 ? bta.mem[row].name : bta_dev_name((uint32_t)(-1 - row));
-    }
-    draw_text_box(0, 100, 240, &FONT_B, name, C_WHITE, 1);
-    draw_text_box(0, 151, 240, &FONT_S, "REC scan   PLAY connect", C_WHITE, 1);
-    draw_text_box(0, 177, 240, &FONT_S, "SAVE disconnect   EDIT forget", C_WHITE, 1);
-    draw_text_box(0, 203, 240, &FONT_S, "GLO back", C_WHITE, 1);
+    static const char *const LABEL[] = {
+        [SIDJ_BT_OFF] = "REC: SCAN", [SIDJ_BT_SCANNING] = "SCANNING...", [SIDJ_BT_FOUND] = "PICK A SPEAKER",
+        [SIDJ_BT_NONE] = "NO SPEAKERS FOUND", [SIDJ_BT_CONNECTING] = "CONNECTING...", [SIDJ_BT_CONNECTED] = "CONNECTED",
+        [SIDJ_BT_SETUP] = "STARTING AUDIO...", [SIDJ_BT_STREAMING] = "STREAMING", [SIDJ_BT_REFUSED] = "AUDIO REFUSED",
+        [SIDJ_BT_NO_LAST] = "REC: SCAN", [SIDJ_BT_FAILED] = "COULD NOT CONNECT", [SIDJ_BT_READY] = "READY"};
+    uint32_t state = sidj_bt_state();
+    if (state == SIDJ_BT_FAILED) return sidj_bt_failure();
+    if (state == SIDJ_BT_NONE && sidj_bt_rows())
+        return "PICK A SPEAKER";            /* (none found or none left, but remembered ones listed: after a disconnect) */
+    return state < sizeof LABEL / sizeof LABEL[0] && LABEL[state] ? LABEL[state] : "";
 }
-#endif
+
+static const char *bt_row_name(void) { return sidj_bt_name((uint32_t)bt_row); }   /* the speaker under the cursor */
 
 static void ui_input(void)
 {
@@ -767,19 +769,18 @@ static void ui_input(void)
     ui.btn_prev = btn;
     ui_keys(keys);
     ui_midi();
-#ifndef SIDJ_HOST
     if (bt_screen) {
         ui_bt_input(pressed);
         return;
     }
     if (!ui.intro && ui.mode == UI_SONGS && (pressed & (1u << B_GLO))) {
         bt_screen = 1;
+        bt_said = 0;
         bt_row = 0;
-        bt_draw_at = plat_ms() - 200u;
+        bt_draw_at = plat_ms() - 1000u;
         lcd_fill(0, 0, 240, 240, C_BLACK);
         return;
     }
-#endif
     if (pressed & (1u << B_SEQ)) {
         ui.mode = ui.mode == UI_SONGS ? UI_PLAYER : UI_SONGS;
         lcd_fill(0, 0, 240, 240, C_BLACK);
@@ -962,12 +963,12 @@ static void draw_top(void)                  /* rows 0 .. 35 */
         ui_num(b, song_count); ui_cat(b, song_count == 1 ? " SONG" : " SONGS");
         cv_text(mx - 6 - text_w(&FONT_XS, b), 2, &FONT_XS, b, C_GRAY);
         {                                   /* the buttons: spread over the row */
-            static const char *const HB[3] = {"SELECT", "PLAY", "SEQ"}, *const HA[3] = {"PICK", "PLAY", "PLAYER"};
-            int32_t w[3], tw = 0, gap, x0 = 6;
+            static const char *const HB[4] = {"SELECT", "PLAY", "SEQ", "GLO"}, *const HA[4] = {"PICK", "PLAY", "PLAYER", "BT"};
+            int32_t w[4], tw = 0, gap, x0 = 6;
             int i2;
-            for (i2 = 0; i2 < 3; i2++) { w[i2] = text_w(&FONT_XS, HB[i2]) + 4 + text_w(&FONT_XS, HA[i2]); tw += w[i2]; }
-            gap = (228 - tw) / 2;
-            for (i2 = 0; i2 < 3; i2++) {
+            for (i2 = 0; i2 < 4; i2++) { w[i2] = text_w(&FONT_XS, HB[i2]) + 4 + text_w(&FONT_XS, HA[i2]); tw += w[i2]; }
+            gap = (228 - tw) / 3;
+            for (i2 = 0; i2 < 4; i2++) {
                 int32_t x = cv_text(x0, 20, &FONT_XS, HB[i2], C_GRAY) + 4;
                 cv_text(x, 20, &FONT_XS, HA[i2], C_DIM);
                 x0 += w[i2] + gap;
@@ -1596,12 +1597,8 @@ static void draw_status(void)               /* rows 216 .. 239 */
 #define BTN(x) (1u << (x))
 #define BTN_VOICES (BTN(B_HOME) | BTN(B_SAVE) | BTN(B_ARP))
 #define BTN_WAVES (BTN(B_FX) | BTN(B_SEL) | BTN(B_ENV) | BTN(B_LFO) | BTN(B_EDIT) | BTN(B_GLO))
-#ifdef SIDJ_HOST
-#define BTN_SONGS (BTN(B_SEQ) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_OCTDN) | BTN(B_OCTUP))
-#else
 #define BTN_SONGS (BTN(B_SEQ) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_OCTDN) | BTN(B_OCTUP) | BTN(B_GLO))   /* (GLO: Bluetooth) */
 #define BTN_BT (BTN(B_REC) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_EDIT) | BTN(B_GLO) | BTN(B_SEQ))
-#endif
 static uint32_t ui_btn_live(void)
 {
     uint32_t held = plat_buttons();
@@ -1778,6 +1775,114 @@ static void intro_end(void)
     ui.intro = 0;
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.dirty_top = ui.dirty_list = ui.dirty_voices = ui.dirty_filter = ui.dirty_status = 1;
+}
+
+/* ------------------------------------------------------- the Bluetooth screen --- */
+/* As SONGS: the top bar (the logo, BLUETOOTH, the state; the main buttons), the speakers as a list under their
+ * groups (REMEMBERED, FOUND; the cursor's row tinted, the one connected marked), the other buttons on the status line */
+static void bt_hints(int y, const char *const *b, const char *const *a, int n)   /* "REC SCAN  PLAY CONNECT", spread */
+{
+    int32_t w[4], tw = 0, gap, x0 = 6;
+    int i;
+    for (i = 0; i < n; i++) { w[i] = text_w(&FONT_XS, b[i]) + 4 + text_w(&FONT_XS, a[i]); tw += w[i]; }
+    gap = n > 1 ? (228 - tw) / (n - 1) : 0;
+    for (i = 0; i < n; i++) {
+        int32_t x = cv_text(x0, y, &FONT_XS, b[i], C_GRAY) + 4;
+        cv_text(x, y, &FONT_XS, a[i], C_DIM);
+        x0 += w[i] + gap;
+    }
+}
+
+static void ui_bt_draw(uint32_t now)
+{
+    enum { BT_HEAD_H = 15, BT_VIEW = 180 };       /* (rows: ROW_H, as SONGS) */
+    static const char *const HB[3] = {"REC", "PLAY", "SAVE"}, *const HA[3] = {"SCAN", "CONNECT", "DISCONNECT"};
+    static const char *const SB[2] = {"EDIT", "GLO"}, *const SA[2] = {"FORGET", "SONGS"};
+    const uint16_t gc = BRAND_G;
+    uint32_t st = sidj_bt_state(), rows = sidj_bt_rows(), r;
+    int32_t at[16], total = 0, sel_y = 0, scroll, band, y, x;
+    const char *s = bt_state_text();
+    uint16_t sc = st == SIDJ_BT_STREAMING ? gc : st == SIDJ_BT_FAILED || st == SIDJ_BT_REFUSED || (st == SIDJ_BT_NONE && !rows) ? BRAND_R : C_AMB;
+    if (now - bt_draw_at < 100u) return;
+    bt_draw_at = now;
+    cv_begin(240, 36, C_BLACK);             /* the top bar */
+    draw_logo_small(6, 3, 2);
+    for (x = 6, r = 0; r < 4; r++) x += (LOGO[r].w + 1) * 2;
+    x = cv_text(x + 6, 2, &FONT_XS, "BLUETOOTH", C_WHITE) + 8;
+    cv_cx0 = x;                             /* (the state right of the title, never over it) */
+    x = 240 - 6 - text_w(&FONT_XS, s);
+    cv_text(x, 2, &FONT_XS, s, sc);
+    cv_cx0 = 0;
+    if (st == SIDJ_BT_STREAMING) draw_transport(x - 6 - TRANSPORT_W, 5, 0, gc);
+    bt_hints(20, HB, HA, 3);
+    cv_rect(0, 35, 240, 1, C_LINE);
+    cv_blit(0, 0);
+    for (r = 0; r < rows && r < 16u; r++) { /* the layout: a heading before the first of each group */
+        if (r == 0 || sidj_bt_remembered(r) != sidj_bt_remembered(r - 1)) total += BT_HEAD_H;
+        at[r] = total;
+        if ((int)r == bt_row) sel_y = total;
+        total += ROW_H;
+    }
+    scroll = sel_y + ROW_H / 2 - BT_VIEW / 2;
+    if (scroll > total - BT_VIEW) scroll = total - BT_VIEW;
+    if (scroll < 0) scroll = 0;
+    for (band = 0; band < BT_VIEW; band += 144) {   /* (two bands: the canvas holds 144 rows) */
+        int bh = BT_VIEW - band < 144 ? BT_VIEW - band : 144;
+        cv_begin(240, (uint32_t)bh, C_BLACK);
+        for (r = 0; r < rows && r < 16u; r++) {
+            int rem = sidj_bt_remembered(r), on = sidj_bt_active(r), selected = (int)r == bt_row;
+            const char *tag = on ? (st == SIDJ_BT_STREAMING ? "ON" : "...") : rem ? "PAIRED" : "NEW";
+            y = at[r] - scroll - band;
+            if (r == 0 || rem != sidj_bt_remembered(r - 1)) {   /* the group's heading */
+                const char *h = rem ? "REMEMBERED" : "FOUND";
+                int32_t w = cv_text(8, y - BT_HEAD_H + 2, &FONT_XS, h, gc);
+                cv_rect(w + 6, y - BT_HEAD_H + 9, 236 - w - 6, 1, mix565(C_BLACK, gc, 90));
+            }
+            if (y <= -ROW_H || y >= bh) continue;
+            if (selected) { cv_rect(4, y, 236, ROW_H, mix565(C_BLACK, gc, 70)); cv_rect(4, y, 3, ROW_H, gc); }
+            if (on) draw_transport(11, y + 4, 0, gc);
+            x = 240 - 6 - text_w(&FONT_XS, tag);
+            cv_text(x, y + 3, &FONT_XS, tag, on ? gc : selected ? C_GRAY : C_DIM);
+            cv_cx1 = x - 6;                 /* (a long name stops short of the tag) */
+            cv_text(22, y + 1, &FONT_S, sidj_bt_name(r), selected || on ? C_WHITE : C_GRAY);
+            cv_cx1 = (int32_t)cv_w;
+        }
+        if (!band && !rows) {               /* none yet */
+            cv_text(6, 4, &FONT_S, st == SIDJ_BT_SCANNING ? "LOOKING FOR SPEAKERS..." : "PUT THE SPEAKER IN PAIRING MODE,", C_GRAY);
+            if (st != SIDJ_BT_SCANNING) cv_text(6, 24, &FONT_S, "THEN PRESS REC TO SCAN", C_GRAY);
+        }
+        if (band && st == SIDJ_BT_STREAMING) {   /* while it streams: what changes */
+            cv_text(14, bh - 30, &FONT_XS, "MASTER SETS THE SPEAKER'S LEVEL", C_DIM);
+            cv_text(14, bh - 16, &FONT_XS, "USB AUDIO SILENT, SOME REMIX LIMITS", C_DIM);
+        }
+        cv_blit(0, (uint32_t)(36 + band));
+    }
+    cv_begin(240, 24, C_BLACK);             /* the status line: the other buttons */
+    cv_rect(0, 0, 240, 1, C_LINE);
+    bt_hints(6, SB, SA, 2);
+    cv_blit(0, 216);
+}
+
+/* the screen reader on the Bluetooth screen: all of it when it opens (or the reader asks), then the state as it
+ * changes and the speaker as SELECT turns */
+static void ui_bt_speak(uint32_t now)
+{
+    static const char *state_was;
+    static int row_was = -1;
+    const char *st = bt_state_text();
+    if (!ann_on()) { bt_said = 0; return; }
+    if (!bt_said || ann_where()) {
+        char t[200] = "BLUETOOTH SPEAKER. ";
+        const char *nm = bt_row_name();
+        ui_cat(t, st); ui_cat(t, ". ");
+        if (*nm) { ui_cat(t, nm); ui_cat(t, ". "); }
+        ui_cat(t, "REC SCAN, PLAY CONNECT, SAVE DISCONNECT, EDIT FORGET, GLO SONGS.");
+        ann_say(t, 0, ANN_NOW);
+        bt_said = 1; state_was = st; row_was = bt_row;
+        return;
+    }
+    if (st != state_was) { state_was = st; ann_say(st, 0, ANN_NOW); }
+    if (bt_row != row_was) { row_was = bt_row; ann_later(bt_row_name(), ANN_NOW, 120, now); }
 }
 
 /* ------------------------------------------------------- screen reader --- */
@@ -1972,7 +2077,8 @@ static void speak(uint32_t now)
         vs[v][3] = x->sr_ovr; vs[v][4] = x->sr_val & x->sr_ovr; vs[v][5] = x->filt_ovr; vs[v][6] = x->filt_ovr ? x->filt_val : 0;
     }
     fm[0] = rx.fmode_ovr; fm[1] = rx.fmode_val & rx.fmode_ovr;
-    if (ann_where()) sp.where = 1;          /* (asked for, or a new reader: kept until said) */
+    if (ann_where() || sp_again) sp.where = 1;   /* (asked for, a new reader, or back from Bluetooth: kept until said) */
+    sp_again = 0;
     if (st_cap.ctx != ctx) return;          /* the status line not yet drawn for this screen: its next frame */
     if (!sp.started || sp.where) {          /* everything, now */
         sp.where = 0;
@@ -2064,14 +2170,14 @@ static void ui_frame(void)                  /* ~60 times a second */
     cs_service();                           /* (the kept clocks, when quiet) */
     uint32_t now = plat_ms();
     ui_input();
-#ifndef SIDJ_HOST
     if (bt_screen) {
         ui_bt_draw(now);
+        ui_bt_speak(now);
+        ann_tick(now);
         plat_leds_dim(BTN_BT);
         plat_leds(1u << B_GLO, 0);
         return;
     }
-#endif
     if (ui.intro) {
         if (ui.activity || ui.load_wait || now - ui.intro_t0 >= INTRO_MS) intro_end();
         else {
