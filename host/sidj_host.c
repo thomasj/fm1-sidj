@@ -98,6 +98,7 @@ uint32_t plat_keys(void) { return held_keys; }
 int32_t plat_enc(int role) { int32_t v = enc_acc[role]; enc_acc[role] = 0; return v; }
 uint32_t plat_master(void) { return master; }
 void plat_leds(uint32_t b, uint32_t k) { lit_btn = b; lit_keys = k; }
+void plat_leds_dim(uint32_t b) { (void)b; }
 static uint32_t midi_q[64], mq_w, mq_r;   /* the scenario's "midi" lines, as USB-MIDI packets */
 int plat_midi_in(uint32_t *pkt) { if (mq_r == mq_w) return 0; *pkt = midi_q[mq_r++ % 64u]; return 1; }
 

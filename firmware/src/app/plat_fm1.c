@@ -59,12 +59,13 @@ static void led_pos_init(void)
                     led_pos[id] = (uint8_t)((p << 3) | r);
     }
 }
+static uint32_t led_dim_btn;                /* plat_leds_dim: the buttons that glow dimly where not lit */
+void plat_leds_dim(uint32_t buttons) { led_dim_btn = buttons; }
 void plat_leds(uint32_t buttons, uint32_t keys)
 {
     uint8_t nl[FM1_NCOL] = {0};
     uint8_t dim[FM1_NCOL] = {0};
     uint32_t i, c;
-    buttons |= plat_buttons();
     for (i = 0; i < NB + NKEYS; i++) {
         uint32_t id = i < NB ? panel.btn[i] : 14u + (i - NB);
         int on = i < NB ? (buttons >> i) & 1u : (keys >> (i - NB)) & 1u;
@@ -74,7 +75,7 @@ void plat_leds(uint32_t buttons, uint32_t keys)
         uint8_t bit = (uint8_t)(1u << (q & 7u));
         if (on)
             nl[q >> 3] |= bit;
-        if (i < NB)
+        if (i < NB && (led_dim_btn >> i) & 1u)
             dim[q >> 3] |= bit;
     }
     for (c = 0; c < FM1_NCOL; c++) {

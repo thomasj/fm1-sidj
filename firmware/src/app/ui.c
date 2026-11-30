@@ -1589,10 +1589,32 @@ static void draw_status(void)               /* rows 216 .. 239 */
     cv_blit(0, 216);
 }
 
+/* the buttons that do something on the screen now, which glow dimly where they are not lit (plat_leds_dim):
+ * SONGS its few; the player all but EDIT (only with a voice or SEL held); with a voice button held the waveform
+ * buttons, REC and the voices; with SEL held the voices' routing, the filter type and the cutoff mode */
+#define BTN(x) (1u << (x))
+#define BTN_VOICES (BTN(B_HOME) | BTN(B_SAVE) | BTN(B_ARP))
+#define BTN_WAVES (BTN(B_FX) | BTN(B_SEL) | BTN(B_ENV) | BTN(B_LFO) | BTN(B_EDIT) | BTN(B_GLO))
+#ifdef SIDJ_HOST
+#define BTN_SONGS (BTN(B_SEQ) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_OCTDN) | BTN(B_OCTUP))
+#else
+#define BTN_SONGS (BTN(B_SEQ) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_OCTDN) | BTN(B_OCTUP) | BTN(B_GLO))   /* (GLO: Bluetooth) */
+#define BTN_BT (BTN(B_REC) | BTN(B_PLAY) | BTN(B_SAVE) | BTN(B_EDIT) | BTN(B_GLO) | BTN(B_SEQ))
+#endif
+static uint32_t ui_btn_live(void)
+{
+    uint32_t held = plat_buttons();
+    if (ui.mode != UI_PLAYER) return BTN_SONGS;
+    if (ui.voice_held >= 0) return BTN_WAVES | BTN(B_REC) | BTN_VOICES;
+    if (held & BTN(B_SEL)) return BTN_VOICES | BTN(B_SEL) | BTN(B_LFO) | BTN(B_EDIT) | BTN(B_GLO) | BTN(B_OCTDN) | BTN(B_OCTUP);
+    return ((1u << NB) - 1u) & ~BTN(B_EDIT);
+}
+
 static void ui_leds(void)
 {
     uint32_t b = 0, k = 0;
     int i, l;
+    plat_leds_dim(ui_btn_live());
     if (eng_playing && !(eng_clk_on && eng_clk_pulses % 24u >= 6u)) b |= 1u << B_PLAY;   /* the clock: the beat's first quarter */
     if (ui.mode == UI_PLAYER) {
         uint32_t held = plat_buttons();
@@ -2044,6 +2066,7 @@ static void ui_frame(void)                  /* ~60 times a second */
 #ifndef SIDJ_HOST
     if (bt_screen) {
         ui_bt_draw(now);
+        plat_leds_dim(BTN_BT);
         plat_leds(1u << B_GLO, 0);
         return;
     }

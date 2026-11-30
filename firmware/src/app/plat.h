@@ -28,6 +28,7 @@ uint32_t plat_keys(void);                   /* held: bit k = key k (0 = F3) */
 int32_t plat_enc(int role);                 /* detents since the last call, + = clockwise; EN_* */
 uint32_t plat_master(void);                 /* MASTER pot, 0..4096 gain Q12 */
 void plat_leds(uint32_t buttons, uint32_t keys);   /* lit: bit B_*, bit key */
+void plat_leds_dim(uint32_t buttons);       /* the buttons that do something now (bit B_*): a dim glow where not lit */
 
 /* USB / TRS MIDI in, as 4-byte USB-MIDI event packets (cable 0); out to USB */
 int plat_midi_in(uint32_t *pkt);            /* 1 = got one */
