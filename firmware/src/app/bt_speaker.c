@@ -5,6 +5,7 @@
 #define FELUCCA_FLASH 1
 #define FELUCCA_BLE 0
 #define FELUCCA_BT_DIAG 0
+#define BA_SBC_SAME 1          /* SiDJ's mix is mono: the stereo stream encoded from one channel (third_party/patches) */
 #define FELUCCA_DUAL 0
 #define BTI_RING 12u
 #define BP_MQ 22u  /* packet queue sized for SiDJ's RAM budget */

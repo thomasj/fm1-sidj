@@ -37,6 +37,13 @@ build/host/asid_test
 echo "== enc_test (the encoder decoder: one click, one step, slow or fast)"
 $CC -O2 -Wall -Wextra -std=c11 -o build/host/enc_test tests/enc_test.c
 build/host/enc_test
+echo "== bt_sbc_same_test (the Bluetooth stream from the mono mix: joint stereo's frames, byte for byte)"
+if [ -f build/gen/fm1-base/bt/br/bt_sbc.c ]; then
+    $CC -O2 -Wall -std=c11 -Ibuild/gen -Ibuild/gen/fm1-base/bt/br -o build/host/bt_sbc_same_test tests/bt_sbc_same_test.c
+    build/host/bt_sbc_same_test
+else
+    echo "  skip (run ./build.sh first: it makes the patched fm1-base in build/gen)"
+fi
 echo "== storage_test"
 $CC -O1 -w -Ifirmware/src -o build/host/storage_test tests/storage_test.c
 build/host/storage_test

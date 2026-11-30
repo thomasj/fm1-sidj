@@ -17,6 +17,7 @@ import hashlib
 import os
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -223,14 +224,23 @@ def build_app():
         for shared in ("fm1_irq.h", "fm1_cc.h", "fm1_time.h"):
             header = header.replace(f'#include "{shared}"', f'#include <{shared}>')
         (GEN / name).write_text(header)
+    # fm1-base's Bluetooth stack as pinned, with SiDJ's patches (third_party/patches/fm1-base-*.patch: the stream from SiDJ's mono mix),
+    # applied to a copy in build/gen: the submodule itself stays as it is
+    bt = GEN / "fm1-base"
+    shutil.rmtree(bt, ignore_errors=True)
+    shutil.copytree(base / "bt", bt / "bt")
+    for patch in sorted((SRC / "third_party/patches").glob("fm1-base-*.patch")):
+        r = subprocess.run(["patch", "-p1", "-s", "-N", "-d", str(bt), "-i", str(patch)], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit(f"{patch.name} does not apply to third_party/fm1-base:\n{r.stdout}{r.stderr}")
     flags += [f"-I{path.relative_to(SRC)}" for path in
-              (base / "bt/br", base / "bt/ble", base / "bsp/chip")]
+              (bt / "bt/br", bt / "bt/ble", base / "bsp/chip")]
     for flag in ("SIDJ_CDC", "SIDJ_TRS"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/sidj.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
     flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
-    flags.append(f'-DSIDJ_VERSION="{VERSION or (tree_version() + " BT")}"')
+    flags.append(f'-DSIDJ_VERSION="{VERSION or tree_version()}"')
     o2 = [f if f != "-Os" else "-O2" for f in flags]
     units = [("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
              ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
