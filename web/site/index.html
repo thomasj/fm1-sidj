@@ -315,22 +315,25 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
           <p class="small">Two tunes of mine, from HVSC and <a href="https://csdb.dk/scener/?id=39452" target="_blank" rel="noopener">CSDb</a>, come with
             this page, with their song lengths. Add them in one go, or listen to them in the emulator first.</p>
           <div class="results" id="starters" style="max-height:none"></div>
-          <div class="row" style="margin-top:12px"><button class="btn" id="addstarters">Add both to the FM-1</button></div>
+          <div class="row" style="margin-top:12px"><button class="btn" id="addstarters">Add both to the FM-1</button>
+            <span id="starterstat" class="small"></span></div>
         </div>
         <div class="card sub">
-          <h3>From your copy of HVSC</h3>
-          <p class="small">The High Voltage SID Collection is the archive of C64 music, free to download from
-            <a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">hvsc.c64.org</a>. Unpack it once, to a folder called C64Music.
-            Open that folder here to search it by composer, title or group. Every tune you add gets its song lengths, and the files go
-            from your disk straight to the FM-1.</p>
-          <div class="row"><button class="btn primary" id="reopen" hidden>Reopen C64Music</button>
-            <button class="btn" id="hvsc">Open the C64Music folder</button> <span id="hvscstat" class="small"></span></div>
-          <p class="small" style="margin:10px 0 0">The page remembers the folder, so next time it is one click (the browser asks to confirm).</p>
+          <h3>From HVSC</h3>
+          <p class="small">The High Voltage SID Collection is the archive of C64 music. Search all of it by composer, title or group:
+            the index and each tune you pick come from <a href="https://www.hvsc.c64.org/" target="_blank" rel="noopener">hvsc.c64.org</a>,
+            nothing to download first. Every tune you add gets its song lengths.</p>
+          <div class="row"><button class="btn primary" id="hvscweb">Search HVSC</button> <span id="hvscstat" class="small"></span></div>
+          <progress id="hvscbar" max="1" value="0" hidden></progress>
           <div id="searchbox" hidden>
             <p></p>
             <input type="search" id="q" placeholder="Search: hubbard commando, galway, last ninja…" autocomplete="off">
             <div class="results" id="results"></div>
           </div>
+          <p class="small" style="margin:10px 0 0">Have HVSC unpacked on your computer? Open its C64Music folder instead, and the tunes
+            come from your disk (the page remembers the folder).</p>
+          <div class="row"><button class="btn sm" id="reopen" hidden>Reopen C64Music</button>
+            <button class="btn sm" id="hvsc">Open the C64Music folder</button></div>
         </div>
         <div class="card sub drop" id="drop">
           <h3>Or single files</h3>
@@ -338,6 +341,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
             <span class="small">You can also drop them here.</span>
             <label class="btn sm" id="slbtn">Songlengths.md5<input id="slfile" type="file" accept=".md5,.txt"></label>
             <span id="slstat" class="small"></span></div>
+          <p class="small" id="filestat" style="margin:10px 0 0"></p>
         </div>
       </div>
     </div>
@@ -449,8 +453,12 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
       <p>Built on <a href="https://github.com/hugelton/Felucca">Felucca</a> by Leo Kuroshita (@kurogedelic), Hügelton Instruments, which provides the
         platform, the updater and this page's installer, by way of <a href="https://github.com/charlesvestal/fm1-x0x">X0X</a> by charlesvestal.
         The SID engine is a port of reSID 0.16 by Dag Lem. ASID follows the <a href="https://github.com/thomasj/asid-protocol">ASID protocol</a>.</p>
-      <p>The firmware package also holds three JieLi AC79 SDK files under Apache-2.0. Licences: <a href="firmware/LICENSE">GPL-3.0</a>,
-        <a href="firmware/LICENSING.md">LICENSING.md</a>, <a href="firmware/Apache-2.0.txt">Apache-2.0</a>.</p>
+      <p>The Bluetooth speaker output, initially contributed by chaosz5050, uses the Bluetooth stack of
+        <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a> by Charles Vestal and others.
+        The firmware package also holds three JieLi AC79 SDK files under Apache-2.0. Licences: <a href="firmware/LICENSE">GPL-3.0</a>,
+        <a href="firmware/LICENSING.md">LICENSING.md</a>, <a href="firmware/Apache-2.0.txt">Apache-2.0</a>,
+        <a href="firmware/MPL-2.0.txt">MPL-2.0</a>, <a href="firmware/BSD-2-Clause-micro-ecc.txt">BSD-2-Clause (micro-ecc)</a>,
+        notices of <a href="firmware/NOTICE-fm1-base.txt">fm1-base</a> and <a href="firmware/NOTICE-felucca-bsp.txt">felucca-bsp</a>.</p>
       <p>M-VAVE and FM-1 are trademarks of their owners. SiDJ is independent and not affiliated with them. The SID tunes belong to their
         composers, and none are distributed here.</p>
     </div>
@@ -517,7 +525,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
 <script type="module">
 import { productOf, logicalImage, validateStockPackage, STOCK } from "./fm1pkg.js";
 import { Updater } from "./fm1ota.js";
-import { findFM1, midiInputs, parseSonglengths, md5, hex, sidInfo, fmtLen, FILE_MAX, openHvsc, readHvsc, searchHvsc, prettyPath,
+import { findFM1, midiInputs, parseSonglengths, md5, hex, sidInfo, fmtLen, FILE_MAX, openHvsc, openHvscOnline, searchHvsc, prettyPath,
          rememberFolder, recallFolder, folderAccess, starterTunes, addMissing, songKey, setlistZip, readSetlist,
          keepCopy, recallCopy } from "./fm1songs.js";
 
@@ -637,7 +645,7 @@ function disconnect() {
   $("connect").textContent = "Connect to the FM-1";
   say("devstat", "Not connected.");
 }
-async function connect() {
+async function connect(copy = true) {                   // copy: false when a job follows (it keeps the copy itself)
   say("devstat", "Looking for the FM-1…");
   try {
     songs = await findFM1(await access());
@@ -646,7 +654,7 @@ async function connect() {
     $("connect").textContent = "Disconnect";
     $("store").hidden = false;
     await refresh();
-    updateCopy();
+    if (copy) updateCopy();
   } catch (e) { say("devstat", e.message, true); songs = null; }
 }
 $("connect").addEventListener("click", () => (songs ? disconnect() : connect()));
@@ -767,28 +775,45 @@ $("wipe").addEventListener("click", () => {
 
 // files in: one after the other, with their lengths when known
 let lengths = null;                                          // md5 -> lengths, from HVSC or a chosen Songlengths.md5
-async function addFiles(items) {                             // [{name, bytes, lens?}]
+// near: the status line of the card Add was pressed in (the store's own line may be off screen).
+// Not connected: it connects first (the FM-1 found, the browser asks for MIDI once), then adds
+async function addFiles(items, near = null) {                 // [{name, bytes, lens?}]
+  if (!items.length) return;
+  if (!songs) {
+    if (near) say(near, "Connecting to the FM-1…");
+    await connect(false);
+    if (!songs) {
+      if (near) say(near, $("devstat").textContent + " Then press Add again.", true);   // (what connect found: no FM-1, no MIDI, ...)
+      return;
+    }
+  }
+  if (near) say(near, items.length > 1 ? `Adding ${items.length} songs to the FM-1…` : `Adding ${items[0].name} to the FM-1…`);
   await job("Adding songs", async () => {
-    let done = 0, failed = [];
+    let done = 0, failed = [], had = [];
+    const have = new Set(shown.map(songKey));                 // songs the FM-1 has (or this batch added): not added twice
     for (const it of items) {
       const info = sidInfo(it.bytes);
       if (!info || it.bytes.length > FILE_MAX || info.sids > 1) {
         failed.push(`${it.name} (${!info ? "not a .sid file" : info.sids > 1 ? `${info.sids}SID: SiDJ plays one-SID tunes` : "too big"})`); continue;
       }
+      const key = songKey({ ...info, size: it.bytes.length });
+      if (have.has(key)) { had.push(info.name || it.name); continue; }
       const lens = it.lens || (lengths && lengths.get(hex(md5(it.bytes)))) || [];
       say("songstat", `Adding ${info.name} (${done + 1} of ${items.length})`);
-      try { await songs.put(it.bytes, lens, progress); done++; }
+      try { await songs.put(it.bytes, lens, progress); done++; have.add(key); }
       catch (e) { failed.push(`${it.name} (${e.message})`); if (/full/.test(e.message)) break; }
     }
     await refresh();
-    say("songstat", `${done} added.` + (failed.length ? ` Not added: ${failed.join(", ")}.` : ""), failed.length > 0);
+    say("songstat", `${done} added.` + (had.length ? ` Already on the FM-1: ${had.join(", ")}.` : "")
+      + (failed.length ? ` Not added: ${failed.join(", ")}.` : ""), failed.length > 0);
   });
+  if (near) say(near, $("songstat").textContent, $("songstat").classList.contains("warn"));
 }
 $("files").addEventListener("change", async (e) => {
   const items = [];
   for (const f of e.target.files) items.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   e.target.value = "";
-  addFiles(items);
+  addFiles(items, "filestat");
 });
 const drop = $("drop");
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
@@ -797,7 +822,7 @@ drop.addEventListener("drop", async (e) => {
   e.preventDefault(); drop.classList.remove("over");
   const items = [];
   for (const f of e.dataTransfer.files) if (/\.sid$/i.test(f.name)) items.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
-  addFiles(items);
+  addFiles(items, "filestat");
 });
 $("slfile").addEventListener("change", async (e) => {
   const f = e.target.files[0];
@@ -807,21 +832,38 @@ $("slfile").addEventListener("change", async (e) => {
   $("slstat").textContent = `${lengths.size} song lengths loaded.`;
 });
 
-// HVSC from the user's disk: searched through its Songlengths.md5, remembered between visits
+// HVSC, searched through its Songlengths.md5: online from hvsc.c64.org, or from the user's disk
+// (the folder remembered between visits). hvsc.read(path) gives a tune's bytes either way
 let hvsc = null, folder = null;
+function hvscReady(from) {
+  lengths = hvsc.byMd5;
+  say("hvscstat", `${hvsc.index.length.toLocaleString("en")} tunes ${from}. Search, then Add.`);
+  $("slbtn").hidden = true;
+  $("slstat").textContent = "Song lengths from HVSC.";
+  $("searchbox").hidden = false;
+  $("q").focus();
+  search();
+}
+$("hvscweb").addEventListener("click", async () => {
+  const bar = $("hvscbar");
+  say("hvscstat", "Fetching HVSC's index (5 MB, kept by this browser for next time)…");
+  $("hvscweb").disabled = true; bar.value = 0;
+  const shown = setTimeout(() => { bar.hidden = false; }, 300);   // (a kept copy: no bar)
+  try {
+    hvsc = await openHvscOnline((f) => { bar.value = f; });
+    hvscReady("online");
+    $("hvscweb").hidden = true;
+  } catch (e) { say("hvscstat", "Could not reach hvsc.c64.org: " + e.message, true); }
+  finally { clearTimeout(shown); bar.hidden = true; $("hvscweb").disabled = false; }
+});
 async function useFolder(dir) {
   say("hvscstat", "Reading the collection's index…");
   try {
     hvsc = await openHvsc(dir);
-    lengths = hvsc.byMd5;
     rememberFolder(dir);
-    say("hvscstat", `${hvsc.index.length} tunes. Search, then Add.`);
+    hvscReady("on your disk");
     $("hvsc").textContent = "Choose another folder";
-    $("slbtn").hidden = true;
-    $("slstat").textContent = "Song lengths from your HVSC.";
-    $("searchbox").hidden = false;
-    $("q").focus();
-    search();
+    $("hvscweb").hidden = false; $("hvscweb").textContent = "Search HVSC online";
   } catch (e) { say("hvscstat", "Could not read it: " + e.message, true); }
 }
 $("hvsc").addEventListener("click", async () => {
@@ -874,11 +916,11 @@ function search() {
     d.querySelectorAll(".t span")[1].textContent = p.where;
     const [hear, add] = d.querySelectorAll("button");
     hear.addEventListener("click", async () => {
-      try { listen(p.title, await readHvsc(hvsc.root, e.path)); } catch (err) { say("hvscstat", `${p.title}: ${err.message}`, true); }
+      try { listen(p.title, await hvsc.read(e.path)); } catch (err) { say("hvscstat", `${p.title}: ${err.message}`, true); }
     });
     add.addEventListener("click", async () => {
-      try { await addFiles([{ name: p.title, bytes: await readHvsc(hvsc.root, e.path), lens: e.lens }]); }
-      catch (err) { say("songstat", `${p.title}: ${err.message}`, true); }
+      try { await addFiles([{ name: p.title, bytes: await hvsc.read(e.path), lens: e.lens }], "hvscstat"); }
+      catch (err) { say("hvscstat", `${p.title}: ${err.message}`, true); }
     });
     box.appendChild(d);
   }
@@ -899,10 +941,10 @@ starterTunes().then((tunes) => {
     d.querySelectorAll(".t span")[1].textContent = `${t.author} · ${t.released}`;
     const [hear, add] = d.querySelectorAll("button");
     hear.addEventListener("click", () => listen(t.name, t.bytes));
-    add.addEventListener("click", () => addFiles([{ name: t.name, bytes: t.bytes, lens: t.lens }]));
+    add.addEventListener("click", () => addFiles([{ name: t.name, bytes: t.bytes, lens: t.lens }], "starterstat"));
     box.appendChild(d);
   }
-  $("addstarters").addEventListener("click", () => addFiles(tunes.map((t) => ({ name: t.name, bytes: t.bytes, lens: t.lens }))));
+  $("addstarters").addEventListener("click", () => addFiles(tunes.map((t) => ({ name: t.name, bytes: t.bytes, lens: t.lens })), "starterstat"));
 }).catch(() => { $("startercard").hidden = true; });
 </script>
 </body>

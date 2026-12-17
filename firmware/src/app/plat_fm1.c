@@ -59,19 +59,29 @@ static void led_pos_init(void)
                     led_pos[id] = (uint8_t)((p << 3) | r);
     }
 }
+static uint32_t led_dim_btn;                /* plat_leds_dim: the buttons that glow dimly where not lit */
+void plat_leds_dim(uint32_t buttons) { led_dim_btn = buttons; }
 void plat_leds(uint32_t buttons, uint32_t keys)
 {
     uint8_t nl[FM1_NCOL] = {0};
+    uint8_t dim[FM1_NCOL] = {0};
     uint32_t i, c;
     for (i = 0; i < NB + NKEYS; i++) {
         uint32_t id = i < NB ? panel.btn[i] : 14u + (i - NB);
         int on = i < NB ? (buttons >> i) & 1u : (keys >> (i - NB)) & 1u;
         uint8_t q = led_pos[id];
-        if (on && q != 0xFF)
-            nl[q >> 3] |= (uint8_t)(1u << (q & 7u));
+        if (q == 0xFF)
+            continue;
+        uint8_t bit = (uint8_t)(1u << (q & 7u));
+        if (on)
+            nl[q >> 3] |= bit;
+        if (i < NB && (led_dim_btn >> i) & 1u)
+            dim[q >> 3] |= bit;
     }
-    for (c = 0; c < FM1_NCOL; c++)
+    for (c = 0; c < FM1_NCOL; c++) {
         fm1_led[c] = nl[c];
+        fm1_led_dim[c] = dim[c];
+    }
 }
 
 /* MIDI: Felucca's rings carry 4-byte USB-MIDI event packets, byte 0 = cable / CIN */
@@ -135,6 +145,8 @@ void plat_cpu_stats(uint32_t *mean_x10, uint32_t *peak_x10)
     uint32_t f = irq_save(), sum = audio_sum_q8, n = audio_n, peak = audio_peak_q8;
     audio_sum_q8 = audio_n = audio_peak_q8 = 0;
     irq_restore(f);
-    *mean_x10 = n ? sum * 1000u / (256u * n) : 0;    /* 32 bits suffice for hours of half buffers (no 64-bit divide here) */
+    /* the mean in 32 bits (no 64-bit divide here): sum x 1000 would overflow within minutes, so the
+     * whole part and the remainder each (sum lasts days of half buffers, n x 1000 over 13 hours) */
+    *mean_x10 = n ? ((sum / n) * 1000u + (sum % n) * 1000u / n) / 256u : 0;
     *peak_x10 = peak * 1000u / 256u;
 }

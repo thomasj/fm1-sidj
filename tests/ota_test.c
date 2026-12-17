@@ -204,8 +204,18 @@ int main(int argc, char **argv)
         host_reply(m, 7);
         ota_service();
         bad += check("handshake answered", ident_replies == 1);
+        bad += check("plain handshake: FM-1_640, M-UPGRADE 3.11's NAME_ and three digits",
+                     ota_msg[2] == 0x11 && !memcmp(ota_msg + 6, "FM-1_640", 8) && !ota_msg[6 + 8]);
+    }
+    reset_dev();
+    {
+        uint8_t m[8] = {0, 0x59, 0x11, 1, 0, 0, 0x01, 0xFE};   /* body 01: the whole identity */
+        host_reply(m, 8);
+        ota_service();
+        bad += check("handshake with body 01 answered", ident_replies == 1);
         bad += check("identity frame is " FELUCCA_ID,
-                     ota_msg[2] == 0x11 && !memcmp(ota_msg + 6, FELUCCA_ID, sizeof FELUCCA_ID - 1));
+                     ota_msg[2] == 0x11 && !memcmp(ota_msg + 6, FELUCCA_ID, sizeof FELUCCA_ID - 1) &&
+                     !ota_msg[6 + sizeof FELUCCA_ID - 1]);
     }
 
     /* full session */

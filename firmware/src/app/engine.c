@@ -18,6 +18,8 @@ volatile uint8_t eng_tempo = 100;
 volatile int8_t eng_vinyl;
 volatile uint8_t eng_deck_off;
 volatile uint8_t eng_usb4;
+volatile uint8_t eng_bt;
+static int cap_was = ENG_TEMPO_MAX;         /* the speed cap the deck was last held to (eng_render) */
 int16_t *eng_stem_out;
 volatile uint8_t eng_busy;
 static uint32_t tempo_rem;                  /* the chunk length's remainder at a tempo, in % cycles */
@@ -478,7 +480,7 @@ static void lfo_run(uint32_t n)             /* the LFOs on by n samples: what th
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-int eng_speed_cap(void) { return eng_usb4 ? 100 : ENG_TEMPO_MAX; }
+int eng_speed_cap(void) { return eng_usb4 || eng_bt ? 100 : ENG_TEMPO_MAX; }
 
 static void deck_clamp(void)                /* tempo x (1 + a raised fader) within the cap */
 {
@@ -490,7 +492,9 @@ static void deck_clamp(void)                /* tempo x (1 + a raised fader) with
 
 static void rx_event(uint8_t p, uint8_t voice, int32_t val)
 {
-    rx_voice_t *x = &rx.v[voice < RX_NV ? voice : 0];
+    rx_voice_t *x;
+    if (voice >= RX_NV) return;             /* (a voice the remix has not: from USB, fm1_sid.py rx) */
+    x = &rx.v[voice];
     switch (p) {
     case RX_P_KEY:                          /* val: MIDI note, 0 = released */
         if (val > 0) { x->key_on = 1; x->key_freq = remix_note_freq((int)val, eng_ntsc); }
@@ -522,7 +526,7 @@ static void rx_event(uint8_t p, uint8_t voice, int32_t val)
         break;
     }
     case RX_P_FILT_TOGGLE:
-        if (!x->filt_ovr) { x->filt_ovr = 1; x->filt_val = (uint8_t)(rx.tune[SID_ADDR_RES_FILT] >> (voice < RX_NV ? voice : 0) & 1); }
+        if (!x->filt_ovr) { x->filt_ovr = 1; x->filt_val = (uint8_t)(rx.tune[SID_ADDR_RES_FILT] >> voice & 1); }
         x->filt_val ^= 1;
         rx_push(-1);
         break;
@@ -609,8 +613,9 @@ static void bit_set(uint8_t *ovr, uint8_t *v, uint8_t bit, int32_t val)   /* -1 
 
 static void rx_set(uint8_t p, uint8_t voice, int32_t val)   /* EV_RX_SET: the value itself, as MIDI CCs send it */
 {
-    rx_voice_t *x = &rx.v[voice < RX_NV ? voice : 0];
+    rx_voice_t *x = &rx.v[voice < RX_NV ? voice : 0];   /* (RX_P_FMODE_TOGGLE: voice is the filter type's bit) */
     int v;
+    if (voice >= RX_NV && p != RX_P_FMODE_TOGGLE) return;   /* (a voice the remix has not) */
     switch (p) {
     case RX_P_WAVE_TOGGLE:                  /* a waveform bit, 0 the tune's */
         x->wave_ovr = (val & SID_CTRL_WAVES) != 0;
@@ -1104,6 +1109,10 @@ void eng_render(int32_t *lr, int n, uint32_t master_q12)
         eng_apply(&evq[ev_r % EVQ]);
         ev_r++;
         if (load_req) { for (k = 0; k < 2 * n; k++) lr[k] = 0; return; }
+    }
+    if (eng_speed_cap() != cap_was) {       /* the cap moved (Bluetooth streams, or stopped): the deck within it */
+        cap_was = eng_speed_cap();
+        deck_clamp();
     }
     fol_take();                             /* (paused too: the clock's spacing kept up) */
     if (!eng_playing && gain == 0 && after_fade == FADE_NONE) {   /* paused: the chips idle */

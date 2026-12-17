@@ -3,7 +3,8 @@
 /* M-UPGRADE update entry.
  *
  * The updater talks SysEx (F0 pack7(00 59 cmd len24 body chk) F7):
- *   cmd 0x11  handshake -> we answer our package identity (FELUCCA_ID)
+ *   cmd 0x11  handshake -> we answer our package identity (FELUCCA_ID): to the plain query its name, '_' and
+ *             three digits (M-UPGRADE 3.11's limit), to the one with body 01 the whole (ota_reply_identity)
  *   F0 22 24 35 7F F7  upgrade -> ota_session(): pull parts of the package
  *     with cmd 0x30 read requests, check them, stage the package's update
  *     loader at 0xF7000 (above the song pool), ask 0xE0000000 ("success"),
@@ -138,13 +139,28 @@ static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)   /* n <=
     return ota_wire_send(ota_wire, w);
 }
 
-static void ota_reply_identity(void)
+/* full 0, the plain handshake (M-UPGRADE's): the name, '_' and three digits only ("FM-1_64010600" -> "FM-1_640"),
+ * since M-UPGRADE 3.11 (2026-11-03) refuses a longer identity ("Invalid device identity") and then cannot put the
+ * stock firmware back; full 1, the handshake with the one-byte body 01: the whole identity, version included. The
+ * installers ask with 01 when the plain answer is NAME_ and three digits; the stock firmware, the update loader and
+ * older builds do not answer it. PERF-1's scheme, as fm1-base and felucca-bsp answer. The loader's is always whole */
+static void ota_reply_identity(int full)
 {
     static const char ID[] = FELUCCA_ID;         /* == the package marker string */
     uint8_t id[27];
-    uint32_t i;
+    uint32_t i, n = sizeof ID - 1u;
+#ifndef FELUCCA_LOADER
+    if (!full) {
+        for (i = 0; i < n && ID[i] != '_'; i++)
+            ;
+        if (i + 4u < n)
+            n = i + 4u;
+    }
+#else
+    (void)full;
+#endif
     for (i = 0; i < sizeof id; i++)
-        id[i] = i < sizeof ID - 1u ? (uint8_t)ID[i] : 0;
+        id[i] = i < n ? (uint8_t)ID[i] : 0;
     ota_send_msg(0x11, id, sizeof id);
 }
 
@@ -166,12 +182,18 @@ static uint32_t ota_take(void)
     return d;
 }
 
+/* a handshake (d: ota_take's length): answered, 1; not one, 0. Plain (no body), or with the body 01 */
+static int ota_hs(uint32_t d)
+{
+    if (d == 7u && ota_dec[2] == 0x11) { ota_reply_identity(0); return 1; }
+    if (d == 8u && ota_dec[2] == 0x11 && ota_dec[6] == 0x01) { ota_reply_identity(1); return 1; }
+    return 0;
+}
+
 /* main loop, outside a session: answer handshakes */
 static void ota_service(void)
 {
-    uint32_t d = ota_take();
-    if (d == 7u && ota_dec[2] == 0x11)
-        ota_reply_identity();
+    ota_hs(ota_take());
 }
 
 /* one read request (3 tries x 5 s); data -> dst */
@@ -196,10 +218,8 @@ static int ota_read(uint32_t addr, uint8_t *dst, uint32_t len)
             d = ota_take();
             if (!d)
                 continue;
-            if (d == 7u && ota_dec[2] == 0x11) {
-                ota_reply_identity();
+            if (ota_hs(d))
                 continue;
-            }
             if (d == len + 15u && ota_dec[2] == 0x30 && ota_rd24(ota_dec + 3) == len + 8u &&
                 ota_rd32(ota_dec + 7) == addr && ota_rd24(ota_dec + 11) == len) {
                 for (i = 0; i < len; i++)

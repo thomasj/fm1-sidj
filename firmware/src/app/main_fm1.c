@@ -8,8 +8,7 @@ extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 
 /* --------------------------------------------------------------- audio --- */
-#define HALF_FRAMES 512u                    /* I2S half buffer: 11.6 ms at 44.1 kHz (X0X's): a heavy */
-#define HALF_WORDS (HALF_FRAMES * 2u)       /* moment is spread over twice the time (256 dropped out) */
+#define HALF_WORDS (HALF_FRAMES * 2u)
 #define REND_FRAMES 256u                    /* rendered in two blocks (USB audio's UA_HALF) */
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 
@@ -25,6 +24,12 @@ static uint8_t safe_mode;                   /* two failed boots: no audio, USB o
                                              * gets the chip's own level, MASTER only the jack */
 
 static uint32_t last_q8;                    /* the last render's load, 256 = the whole budget */
+/* Bluetooth's 44,100: the chip renders for 44,100 Hz, the I2S clock runs at 44,117.6 (24 MHz / 544), 2500 frames for
+ * the stream's 2499. While it streams, a half renders one frame less once in 2500 (about one half in five): the
+ * stream gets exactly its rate, in pitch and time, and no resampler runs (fm1-base's 12-tap one cost 3.5 % of the
+ * budget). The jack is silent meanwhile; the half's last frame repeats the one before */
+#define BT_RATE_IN 2500u
+static uint32_t bt_rate_acc;
 #if FELUCCA_UAC_STEMS
 static int16_t stem_buf[REND_FRAMES * 3u];  /* the voices, for USB audio's four channels */
 #endif
@@ -63,12 +68,12 @@ static void rt_service(void)                /* TIMER5: the bytes due */
 
 static void render_block(int32_t *o)        /* ALNK0: one half, measured */
 {
-    uint32_t t0 = fm1_ticks(), us, budget = HALF_FRAMES * 1000000u / ENG_RATE, i, b;
+    uint32_t t0 = fm1_ticks(), us, budget = HALF_FRAMES * 1000000u / ENG_RATE, i, b, short_half = 0;
     rt_t0 = t0;
     int32_t m = (int32_t)master_q12;
     dbg.in_audio = 1;
 #if FELUCCA_UAC
-    uac_render_start();
+    uac_render_start(eng_bt);               /* streaming to Bluetooth: USB audio silent, its time to the speaker */
 #endif
 #if FELUCCA_UAC_STEMS
     /* the voices only while the computer records four channels: not for an RSID (its own
@@ -76,10 +81,15 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
      * near the budget's end (the stems sit out a half; the mix and the jack never drop) */
     eng_stem_out = uac_stems() && !eng_deck_off && last_q8 < LOAD_STEMS_MAX ? stem_buf : 0;
 #endif
+    if (eng_bt && (bt_rate_acc += HALF_FRAMES) >= BT_RATE_IN)
+        bt_rate_acc -= BT_RATE_IN, short_half = 1;
     for (b = 0; b < HALF_FRAMES; b += REND_FRAMES) {
         int32_t *ob = o + 2u * b;
+        uint32_t n = REND_FRAMES - (b + REND_FRAMES == HALF_FRAMES ? short_half : 0u);
         rt_block = b;
-        eng_render(ob, (int)REND_FRAMES, UNITY_Q12);
+        eng_render(ob, (int)n, UNITY_Q12);
+        if (n < REND_FRAMES)
+            ob[2u * n] = ob[2u * n - 2u], ob[2u * n + 1u] = ob[2u * n - 1u];
 #if FELUCCA_UAC_STEMS
         uac_tap(ob, eng_stem_out, REND_FRAMES);   /* the computer records before MASTER */
 #elif FELUCCA_UAC
@@ -88,6 +98,10 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
     }
     for (i = 0; i < HALF_WORDS; i++)        /* the jack: MASTER, as eng_render applied it before */
         o[i] = ((o[i] >> 5) * m) >> 8;
+    eng_bt = (uint8_t)sidj_bt_feed(o, HALF_FRAMES - short_half);   /* (streaming: the speed cap 100 % and the
+                                                                     * stream's rate from the next render) */
+    if (eng_bt)
+        memset(o, 0, HALF_WORDS * sizeof *o);
     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     {
         uint32_t q = (us * 256u) / budget;
@@ -402,6 +416,7 @@ static void fm1_main(void)
                 enter_uboot("UBOOT");
             }
         }
+        sidj_bt_poll();
         eng_poll();                         /* a song load, outside the audio interrupt */
         songs_service();                    /* .sid files over SysEx (tools/fm1_sid.py) */
         if (flash_resume && fm1_ms - flash_quiet_ms > 100u) {   /* paused for a settings save: on again */
@@ -440,7 +455,11 @@ void fm1_cstart(void)
     src = fm1_boot.rst_src;
     wdt = fm1_boot.wdt_con;
     fm1_wdt_arm(0x0D);
-    if (bootguard.magic != BOOTGUARD_MAGIC) {
+    /* the guard's words taken only as this build could have left them: X0X, fm1-base's firmwares and SiDJ share the
+     * magic, and two builds installed in turn without a power-off can have the guard a few bytes apart, so another
+     * build's magic could read as the count of failed starts and send the FM-1 to the chip's update mode (fm1-base,
+     * 2026-12-12) */
+    if (bootguard.magic != BOOTGUARD_MAGIC || bootguard.failed >= 4u || bootguard.pending > 1u) {
         bootguard.magic = BOOTGUARD_MAGIC;
         bootguard.failed = 0;
         bootguard.pending = 0;

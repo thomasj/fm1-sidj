@@ -47,6 +47,7 @@ static int song_prog(uint32_t off, const uint8_t *src, uint32_t n);   /* 0 = ok,
 static uint32_t song_index[SONG_MAX_ENTRIES];                 /* flash offsets of the live entries */
 static int song_count;
 static uint32_t song_end = SONG_POOL_BASE;                    /* where the next entry goes */
+static uint8_t song_sector[SONG_SECTOR] SIDJ_POOL;            /* the last entry's sector, written again (song_put_ex) */
 
 static uint16_t song_crc16(const uint8_t *p, uint32_t n)
 {
@@ -174,22 +175,25 @@ static int song_put_ex(const uint8_t *data, uint32_t size, const uint8_t *md5, c
     h.crc = song_crc16(data, size);
     h.hcrc = song_hdr_crc(&h);
     need = song_entry_bytes(&h);
+    if (off + need > SONG_POOL_END) return -2;
     /* the space must be blank, and so must the next header's place after it, or the walk at boot
-     * would take stale bytes there for entries: another firmware's data, or SiDJ's own entries
-     * left beyond what the official firmware wrote over the pool's start. When it is not, the
-     * entry starts at the next sector unless the rest of this one is blank, and the sectors it and
-     * the next header's place cover are erased (nothing live is beyond song_end) */
+     * would take stale bytes there for entries: another firmware's data, SiDJ's own entries left
+     * beyond what the official firmware wrote over the pool's start, or an entry cut off before
+     * its header (a power cut). The entry always goes right after the last one, since the walk
+     * stops at the first gap: stale bytes in the last entry's sector are cleared by writing that
+     * sector again with only its live part, and the sectors after it that the entry and the next
+     * header's place cover are erased (nothing live is beyond song_end) */
     end = off + need + SONG_HDR > SONG_POOL_END ? SONG_POOL_END : off + need + SONG_HDR;
     if (!song_blank(off, end - off)) {
-        uint32_t s = (off + SONG_SECTOR - 1u) / SONG_SECTOR * SONG_SECTOR;
-        if (s > off && !song_blank(off, (end < s ? end : s) - off)) {
-            off = s;
-            end = off + need + SONG_HDR > SONG_POOL_END ? SONG_POOL_END : off + need + SONG_HDR;
+        uint32_t s = off / SONG_SECTOR * SONG_SECTOR, s_end = s + SONG_SECTOR < end ? s + SONG_SECTOR : end;
+        if (s < off && !song_blank(off, s_end - off)) {
+            for (i = 0; i < off - s; i++) song_sector[i] = song_ptr(s)[i];
+            if (song_erase_sector(s) || song_prog(s, song_sector, off - s)) return -3;
         }
-        for (s = off / SONG_SECTOR * SONG_SECTOR; s < end; s += SONG_SECTOR)
-            if (s >= off && !song_blank(s, SONG_SECTOR) && song_erase_sector(s)) return -3;
+        if (s < off) s += SONG_SECTOR;      /* (the last entry's sector: done above) */
+        for (; s < end; s += SONG_SECTOR)
+            if (!song_blank(s, SONG_SECTOR) && song_erase_sector(s)) return -3;
     }
-    if (off + need > SONG_POOL_END) return -2;
     lo = SONG_HDR + ((uint32_t)nlen * 2u + 3u) / 4u * 4u;
     for (i = 0; i < sizeof lens; i++) lens[i] = 0xff;
     for (i = 0; i < (uint32_t)nlen; i++) { lens[2 * i] = (uint8_t)len[i]; lens[2 * i + 1] = (uint8_t)(len[i] >> 8); }
@@ -214,6 +218,7 @@ static int song_wipe(void)                                    /* every sector of
     return 0;
 }
 
+#ifndef SONGS_STORE_ONLY                    /* (tests/songs_test.c: the store alone) */
 /* ------------------------------------------------- the SysEx transfer --- */
 enum { SX_INFO = 1, SX_ENTRY, SX_PUT_BEGIN, SX_PUT_DATA, SX_PUT_END, SX_GET, SX_DELETE, SX_WIPE, SX_PLAY, SX_STATS, SX_OUTPUT, SX_RX, SX_USB };
 static uint32_t sx_usb_at;                  /* SX_USB: when to reconnect (after the reply has gone), 0 none */
@@ -376,7 +381,10 @@ static void songs_service(void)
                                                              * underruns, overruns, missed, stalls (4 each); MASTER: lowest, highest
                                                              * reading (2 each), jumps, reads (4 each), gain (2); the C64's clock
                                                              * (1 NTSC), 0, tempo, vinyl (signed); VDC14, SYSVDD; 1 if the clock was raised
-                                                             * from V16's boot loader's 320 MHz; the windows restart */
+                                                             * from V16's boot loader's 320 MHz; following a clock (1), its
+                                                             * error (4), speed (2); 1 while it streams to a Bluetooth
+                                                             * speaker, the speaker's state (plat.h SIDJ_BT_*), the first
+                                                             * row's name (16, 0-ended); the windows restart */
         uint32_t mean, peak, ua[6], ms[5], i;
         plat_cpu_stats(&mean, &peak);
         out[0] = (uint8_t)mean; out[1] = (uint8_t)(mean >> 8); out[2] = (uint8_t)peak; out[3] = (uint8_t)(peak >> 8);
@@ -395,7 +403,14 @@ static void songs_service(void)
         out[58] = eng_follow; wr32(out + 59, (uint32_t)eng_follow_err_us);   /* following a clock: the tune's
                                              * pulse against the clock's (us, signed), its speed (Q12) */
         out[63] = (uint8_t)eng_follow_speed; out[64] = (uint8_t)(eng_follow_speed >> 8);
-        sx_reply(0x40 | SX_STATS, out, 65);
+        out[65] = eng_bt;
+        out[66] = (uint8_t)sidj_bt_state();
+        {
+            const char *nm = sidj_bt_rows() ? sidj_bt_name(0) : "";
+            for (i = 0; i < 15 && nm[i]; i++) out[67 + i] = (uint8_t)nm[i];
+            for (; i < 16; i++) out[67 + i] = 0;
+        }
+        sx_reply(0x40 | SX_STATS, out, 83);
         break;
     }
     case SX_OUTPUT:                                         /* mode (0 SID, 1 ASID, 2 both, 3 SID and MIDI clock) -> status; not saved */
@@ -412,8 +427,8 @@ static void songs_service(void)
         sx_reply(0x40 | SX_USB, out, 1);
         break;
     case SX_RX:                                             /* a remix event, as the panel posts it (for tests): param (RX_P_*,
-                                                             * 255 the reset), voice, value (4, signed) -> status */
-        if (d >= 6) {
+                                                             * 255 the reset), voice (0 .. 2), value (4, signed) -> status */
+        if (d >= 6 && sx_dec[1] < RX_NV) {
             int32_t v = (int32_t)(sx_dec[2] | (uint32_t)sx_dec[3] << 8 | (uint32_t)sx_dec[4] << 16 | (uint32_t)sx_dec[5] << 24);
             out[0] = (uint8_t)(sx_dec[0] == 255 ? eng_post(EV_RX_RESET, 0, 0, 0) : eng_post(EV_RX, sx_dec[0], sx_dec[1], (uint32_t)v)) ? 1 : 0;
         } else out[0] = 2;
@@ -427,3 +442,4 @@ static void songs_service(void)
         break;
     }
 }
+#endif

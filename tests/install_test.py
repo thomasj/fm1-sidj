@@ -78,6 +78,7 @@ class FakeFM1:
         with self.lock:
             self.gen += 1
             self.identity, self.name, self.connected = identity, name, True
+            self.plain_answers = getattr(self, "plain_answers", [])
             self.waiting, self.queue = None, []
 
     def input_names(self):
@@ -98,8 +99,12 @@ class FakeFM1:
                 link.q.put(bytes(pkt))
 
     def rx(self, d):
-        if d == I.HS_QUERY:
+        cuts = self.identity.startswith("FM-1_64")   # SiDJ since M-UPGRADE 3.11: the plain answer cut to NAME_ddd
+        if d == I.HS_QUERY or (d == I.HS_FULL and cuts):
             t = self.identity.encode()
+            if d == I.HS_QUERY and cuts:
+                t = t[:t.index(b"_") + 4]
+                self.plain_answers.append(t.decode())
             self.tx(b"\xF0" + I.pack7(bytes([0, 0x59, 0x11, 0, 0, 0]) + t + bytes(28 - len(t))) + b"\xF7")
         elif d == I.UPGRADE:
             self.upgrades += 1
@@ -195,6 +200,7 @@ def installs():
     raw10 = package("FM-1_64010000")
     dev = FakeFM1(I.logical_image(raw10), identity="FM-1_909", after_write="FM-1_64010000")
     rc, out, err = cli([pkgfile("x10.fwsc", raw10), "--yes"], dev)
+    ok("FM-1_640" in dev.plain_answers, "SiDJ answers the plain handshake FM-1_640 (M-UPGRADE 3.11), HS_FULL the whole")
     ok(rc == 0 and dev.bad == 0 and "done: the FM-1 runs FM-1_64010000" in out,
        "install: a Felucca fork (FM-1_909) -> SiDJ 1.0.0 (FM-1_64010000), the longer identity verified after")
 

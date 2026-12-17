@@ -293,6 +293,7 @@ int remix_lfo_tick(remix_t *rx, uint32_t n, rx_out_t *o, int max)
 int remix_refresh(remix_t *rx, int v, rx_out_t *o, int max)
 {
     int n = 0, i, lo, hi;
+    if (v >= RX_NV) return 0;
     if (v < 0) { lo = 0; hi = SID_NWRITE; }
     else { lo = SID_ADDR_VOICE(v); hi = SID_ADDR_VOICE(v) + SID_VOICE_REGS; }
     update_neutral(rx);

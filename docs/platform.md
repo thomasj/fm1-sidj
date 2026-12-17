@@ -21,7 +21,7 @@ the Felucca tree unless marked `x0x/`. Nothing here comes from the vendor.
   `double` is software and X0X's build fails if a soft-double routine gets linked. The divide-
   by-zero trap also fires on float divides and must stay off. Felucca is integer only.
 - **RAM**: 512 KiB at 0x01C00000. Layout (`firmware/app.ld`): RAMTEXT 24 KiB (flash driver,
-  runs while XIP is off), RAM **96 KiB** for .data/.bss, POOL **336 KiB** for large NOLOAD
+  runs while XIP is off), RAM **104 KiB** for .data/.bss, POOL **328 KiB** for large NOLOAD
   buffers (section `.pool`), user stack ~24 KiB, supervisor/ISR stack ~8 KiB, NOINIT ~15 KiB
   (crash record, settings, survives reset), boot state and vector table at the top.
 - **Flash**: 1 MiB SPI NOR (JEDEC 0x856014, Puya P25Q80; units sold since autumn 2026 carry a UC25HQ80,
@@ -100,7 +100,10 @@ the Felucca tree unless marked `x0x/`. Nothing here comes from the vendor.
   update loader `ota.bin`, in a UFW container for chip "AC791N" with an identity string that
   the installers check (`FM-1_64000000` for a development build; a SiDJ release X.Y.Z is
   `FM-1_64XXYYZZ`: 64 is SiDJ's own prefix, apart from every other firmware's, see
-  [thefirmwarehub.com](https://thefirmwarehub.com/kb/)).
+  [thefirmwarehub.com](https://thefirmwarehub.com/kb/)). M-UPGRADE 3.11 refuses a longer identity than
+  the name, `_` and three digits, so the plain update handshake gets only that (`FM-1_640`). The same
+  handshake with the one-byte body `01` gets the whole identity, and the installers ask for it when the
+  plain answer is that short form. This is PERF-1's scheme, which fm1-base and felucca-bsp also follow.
 - Install over USB-MIDI SysEx (`tools/fm1_install.py`, `src/ota.c`): the running app stages
   the RAM-only loader (`firmware/loader/`) at 0xF7000 (Felucca: 0xE0000; the record names the
   place), writes an update record, resets; the SPL runs the loader, which pulls the image from the host in 512 B reads and writes sectors

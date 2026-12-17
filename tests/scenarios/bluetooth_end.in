@@ -1,0 +1,24 @@
+# a song playing behind the Bluetooth screen still stops at its length (4 s), quietly: back in SONGS it
+# waits, and PLAY plays it again from the start
+sid @SID1@ 40
+wait 4500
+tap PLAY
+wait 300
+expect playing 1
+tap SEQ
+wait 300
+expect mode 0
+tap GLO
+wait 300
+expect btscreen 1
+wait 4500
+expect btscreen 1
+expect playing 0
+tap GLO
+wait 300
+expect btscreen 0
+expect playing 0
+tap PLAY
+wait 300
+expect playing 1
+expect elapsed <10

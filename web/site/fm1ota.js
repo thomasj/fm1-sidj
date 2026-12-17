@@ -8,6 +8,9 @@
 // asks, we answer": cmd 0x30 read requests on the logical image.
 
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
+// the handshake with the one-byte body 01: the whole identity. A firmware answers M-UPGRADE's plain query with its
+// name, '_' and three digits only (M-UPGRADE 3.11 refuses more); asked with 01 it gives the version too
+const HS_FULL = [0xF0, 0x00, 0x32, 0x45, 0x08, 0x00, 0x00, 0x40, 0x00, 0x7E, 0x01, 0xF7];
 const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,7 +81,8 @@ function parseRequest(pkt) {
 function parseIdentity(pkt) {
   const d = unpack7(pkt.slice(1, -1));
   if (d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
-  const txt = String.fromCharCode(...d.slice(6, 33)).replace(/\0+$/, "");
+  const z = d.slice(6, 33).indexOf(0);              // the text up to its first zero (bytes may follow it)
+  const txt = String.fromCharCode(...d.slice(6, z < 0 ? 33 : 6 + z));
   const m = /^([^_]+)_(\d+)$/.exec(txt);
   return m ? { text: txt, model: m[1], version: parseInt(m[2], 10) } : null;
 }
@@ -120,8 +124,21 @@ async function handshake(link, tries = 3) {
       const p = await link.read(end - Date.now());
       if (!p) break;
       const id = parseIdentity(p);
-      if (id) return id;
+      if (id) return /^\d{3}$/.test(id.text.slice(id.model.length + 1)) && !/^ota-/i.test(id.model) ? (await whole(link)) || id : id;
     }
+  }
+  return null;
+}
+
+// NAME_ and three digits may be cut short for M-UPGRADE: the whole identity, if the firmware answers HS_FULL
+async function whole(link) {
+  if (!link.send(HS_FULL)) return null;
+  const end = Date.now() + 600;
+  while (Date.now() < end) {
+    const p = await link.read(end - Date.now());
+    if (!p) break;
+    const id = parseIdentity(p);
+    if (id) return id;
   }
   return null;
 }

@@ -1,7 +1,7 @@
 # SiDJ design
 
 What the firmware is, what it is built from, how it works, and the decisions taken along the
-way. Nothing here comes from the device's vendor or from anyone's employer. The user manual
+way. No code here comes from the device's vendor (the Bluetooth radio's start-up values, data, come from the firmware M-VAVE publishes under Apache-2.0) and nothing from anyone's employer. The user manual
 is the README; the FM-1 itself is described in [platform.md](platform.md), and the choice of
 SID engine in [engine-choice.md](engine-choice.md).
 
@@ -82,7 +82,8 @@ A chunk's output is the write log, `(cycle, chip, register, value)` in order, af
 - **USB audio**: the same samples as a class-compliant UAC1 input, 16-bit at 44.1 kHz,
   resampled to the computer's USB clock so nothing drifts. USB:MIX sends the mix; USB:5CH adds
   the three voices as stems (each voice's share of the filter is kept, so the three add up to
-  the mix). It comes at the chip's own level, before MASTER.
+  the mix). It comes at the chip's own level, before MASTER. While a Bluetooth speaker streams it
+  is silent: recording on top of streaming took 4 (USB:MIX) to 13 (USB:5CH) points of the budget.
 - **ASID** (`firmware/src/app/asid.c`): the writes of a frame packed into one SysEx per chip
   after the ASID protocol (<https://github.com/thomasj/asid-protocol>): masks, MSBs and data
   in ASID register order (the sink can also send 0x50 / 0x51 for a second and third chip,
@@ -92,6 +93,15 @@ A chunk's output is the write log, `(cycle, chip, register, value)` in order, af
   frame ends exactly at the raster wrap (the C64 reports the cycle). A resume after a pause
   sends the whole image, since receivers reset at 0x4D. RSID tunes are never sent (they drive
   the whole C64 at their own cycles, often with samples); they play on the emulated SID.
+- **Bluetooth speaker** (`firmware/src/app/bt_speaker.c`, initially contributed by chaosz5050):
+  the FM-1's own radio with fm1-base's BR/EDR stack, a git submodule (`third_party/fm1-base`).
+  After MASTER, each half buffer is encoded as SBC and sent over A2DP. SiDJ's mix is mono, so a
+  patch (`third_party/patches/fm1-base-sbc-same.patch`) encodes the stereo stream from one channel,
+  at less of the budget. The speaker takes exactly 44,100 frames a second, and the FM-1's audio
+  clock runs at 44,117.6, so while it streams the engine renders one frame less in every 2500:
+  no resampler is needed. The jack and USB audio are silent meanwhile, and the speed cap is
+  100 %: encoding takes about 6 % of the budget. The remembered speakers and their pairing keys
+  are saved after the settings, in the same object.
 
 ## The MIDI clock
 

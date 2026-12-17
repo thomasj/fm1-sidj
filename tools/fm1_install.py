@@ -26,6 +26,9 @@ import sys
 import time
 
 HS_QUERY = bytes([0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7])
+# the handshake with the one-byte body 01: the whole identity. A firmware answers M-UPGRADE's plain query with its
+# name, '_' and three digits only (M-UPGRADE 3.11 refuses more); asked with 01 it gives the version too
+HS_FULL = bytes([0xF0, 0x00, 0x32, 0x45, 0x08, 0x00, 0x00, 0x40, 0x00, 0x7E, 0x01, 0xF7])
 UPGRADE = bytes([0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7])
 FINISH_CHECK, FINISH_WRITE = 0xE0000000, 0xF0000000
 MAXDATA = 512
@@ -109,7 +112,7 @@ def parse_identity(pkt):
     d = unpack7(pkt[1:-1])
     if len(d) != 34 or d[:3] != b"\x00\x59\x11":
         return None
-    txt = d[6:33].rstrip(b"\0").decode("latin-1")
+    txt = d[6:33].split(b"\0")[0].decode("latin-1")     # the text up to its first zero (bytes may follow it)
     m = re.fullmatch(r"([^_]+)_(\d+)", txt)
     return Identity(txt, m[1], int(m[2])) if m else None
 
@@ -229,7 +232,24 @@ def handshake(link, tries=3):
                 break
             ident = parse_identity(p)
             if ident:
+                if re.fullmatch(r"\d{3}", ident.text[len(ident.model) + 1:]) and not ident.loader:
+                    return whole(link) or ident
                 return ident
+    return None
+
+
+def whole(link):
+    """NAME_ and three digits may be cut short for M-UPGRADE: the whole identity, if the firmware answers HS_FULL"""
+    if not link.send(HS_FULL):
+        return None
+    end = time.monotonic() + 0.6
+    while (left := end - time.monotonic()) > 0:
+        p = link.read(left)
+        if p is None:
+            break
+        ident = parse_identity(p)
+        if ident:
+            return ident
     return None
 
 

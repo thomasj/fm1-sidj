@@ -71,6 +71,7 @@ static volatile struct {
     uint32_t frames;
 } fm1_in;
 static uint8_t fm1_led[FM1_NCOL];
+static uint8_t fm1_led_dim[FM1_NCOL];
 
 static void fm1__led_lines(uint32_t rowmask)
 {
@@ -83,7 +84,7 @@ static void fm1__led_lines(uint32_t rowmask)
     }
 }
 
-static void fm1__sr_word(uint32_t w)
+static void fm1__sr_shift(uint32_t w)    /* the word into the 595s: their outputs (the column) change only at the latch */
 {
     uint32_t i;
     for (i = 0; i < 16u; i++) {
@@ -94,8 +95,18 @@ static void fm1__sr_word(uint32_t w)
         FM1_PR(FM1_PA, FM1_OUT) |= 1u << 3;     /* each SFR write is far slower than the 595 needs */
         FM1_PR(FM1_PA, FM1_OUT) &= ~(1u << 3);
     }
+}
+
+static void fm1__sr_latch(void)
+{
     FM1_PR(FM1_PA, FM1_OUT) |= 1u << 1;
     FM1_PR(FM1_PA, FM1_OUT) &= ~(1u << 1);
+}
+
+static void fm1__sr_word(uint32_t w)
+{
+    fm1__sr_shift(w);
+    fm1__sr_latch();
 }
 
 static uint32_t fm1__rows(void)
@@ -215,7 +226,16 @@ static void fm1_input_tick(void)
     uint32_t p = fm1__tick_col, n = p + 1u == FM1_NCOL ? 0u : p + 1u;
     fm1__led_lines(0);
     fm1_in.raw[p] = (uint8_t)fm1__rows();          /* column p has been latched one tick */
-    fm1__sr_word(0xFFFFu ^ (1u << n) ^ (n < 2u ? 1u << (11u + n) : 0u));
+    {   /* the dim glow: column p's dim LEDs lit only while the next column's word shifts in (a few us, which
+         * the shift takes anyway: no wait in this interrupt, which nests into the audio render), off before
+         * the latch moves the column on */
+        uint8_t dim = fm1_led_dim[p] & (uint8_t)~fm1_led[p];
+        fm1__led_lines(dim);
+        fm1__sr_shift(0xFFFFu ^ (1u << n) ^ (n < 2u ? 1u << (11u + n) : 0u));
+        if (dim)
+            fm1__led_lines(0);
+        fm1__sr_latch();
+    }
     fm1__led_lines(fm1_led[n]);
     fm1__tick_col = (uint8_t)n;
     if (n == 0u)

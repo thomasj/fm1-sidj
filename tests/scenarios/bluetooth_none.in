@@ -1,0 +1,15 @@
+# a scan that finds nothing new while a remembered speaker is listed (as after a disconnect): the state says to
+# pick one, not that no speakers were found
+sid @SID1@ 30
+btmem Bose_SoundLink
+listen
+wait 4500
+tap GLO
+wait 300
+expect btscreen 1
+tap REC
+wait 1900
+expect btstate 3
+expect btrows 1
+said PICK A SPEAKER
+shot bt_none_remembered.png

@@ -80,7 +80,8 @@ void remix_reset(remix_t *rx);              /* overrides and offsets off; the im
 void remix_restart(remix_t *rx);            /* the tune from its start: images cleared, the overrides stay */
 /* a tune write: 0 .. 3 output writes in o[]; returns the count */
 int remix_write(remix_t *rx, uint8_t reg, uint8_t val, rx_out_t *o);
-/* after an override changed: re-derive voice v's registers (-1: all voices and the filter);
+/* after an override changed: re-derive voice v's registers (-1: all voices and the filter; a voice
+ * past the last: nothing);
  * the output writes that differ from out[] go to o[] (max entries); returns the count */
 int remix_refresh(remix_t *rx, int v, rx_out_t *o, int max);
 /* the LFOs run on by n samples (at RX_LFO_RATE_HZ): the registers they moved go to o[] (max

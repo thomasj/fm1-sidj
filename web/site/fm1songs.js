@@ -319,8 +319,14 @@ export async function openHvsc(dir) {
     try { root = name ? await dir.getDirectoryHandle(name) : dir; docs = await root.getDirectoryHandle("DOCUMENTS"); break; } catch { /* the next */ }
   }
   if (!docs) throw fail("there is no DOCUMENTS folder in it: choose the C64Music folder of HVSC");
-  const sl = parseSonglengths(await (await (await docs.getFileHandle("Songlengths.md5")).getFile()).text());
-  return { root, byMd5: sl.byMd5, index: sl.entries.map((e) => ({ ...e, key: e.path.toLowerCase().replace(/_/g, " ") })) };
+  const hv = hvscOf(await (await (await docs.getFileHandle("Songlengths.md5")).getFile()).text());
+  return { ...hv, root, read: (path) => readHvsc(root, path) };
+}
+
+// the index from Songlengths.md5's text: every tune's path, MD5 and lengths, and a key to search
+function hvscOf(text) {
+  const sl = parseSonglengths(text);
+  return { byMd5: sl.byMd5, index: sl.entries.map((e) => ({ ...e, key: e.path.toLowerCase().replace(/_/g, " ") })) };
 }
 
 export async function readHvsc(root, path) {
@@ -328,6 +334,44 @@ export async function readHvsc(root, path) {
   let h = root;
   for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p);
   return new Uint8Array(await (await (await h.getFileHandle(parts.at(-1))).getFile()).arrayBuffer());
+}
+
+// ------------------------------------------------------------------ HVSC online
+// hvsc.c64.org serves the collection file by file, and lets any page read it (CORS): the index is
+// its Songlengths.md5 (5 MB, which it asks browsers not to keep, so this page keeps a copy, for
+// HVSC_KEEP), and a tune is fetched when it is added or heard
+export const HVSC_URL = "https://www.hvsc.c64.org/download/C64Music/";
+const HVSC_KEEP = 14 * 24 * 3600e3;                 // HVSC has a new release about twice a year
+export async function openHvscOnline(onProgress = () => {}, fresh = false) {
+  const kept = fresh ? null : await recall("hvsc-index");
+  let text = kept && Date.now() - kept.at < HVSC_KEEP ? kept.text : null;
+  if (!text) {
+    try {
+      const r = await fetch(HVSC_URL + "DOCUMENTS/Songlengths.md5", { cache: "no-store" });
+      if (!r.ok) throw fail(`hvsc.c64.org answered ${r.status}`);
+      const total = Number(r.headers.get("content-length")) || 5.2e6, reader = r.body.getReader(), parts = [];
+      for (let got = 0; ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        onProgress(Math.min(got / total, 1));
+      }
+      text = await new Blob(parts).text();
+      if (!text.startsWith("[Database]")) throw fail("hvsc.c64.org sent something other than its song lengths");
+      remember("hvsc-index", { text, at: Date.now() });
+    } catch (e) {
+      if (!kept) throw e;
+      text = kept.text;                             // offline, or HVSC down: the copy kept, however old
+    }
+  }
+  return { ...hvscOf(text), online: true, read: readHvscOnline };
+}
+
+export async function readHvscOnline(path) {
+  const url = HVSC_URL + path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  const r = await fetch(url);
+  if (!r.ok) throw fail(`hvsc.c64.org answered ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
 }
 
 // every word in the path (underscores read as spaces), the first max hits; HVSC names its 2SID and
@@ -355,18 +399,20 @@ function kv() {
     r.onerror = () => rej(r.error);
   });
 }
-export async function rememberFolder(handle) {
+async function remember(key, value) {
   try {
     const db = await kv();
-    await new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(handle, "hvsc"); t.oncomplete = res; t.onerror = () => rej(t.error); });
-  } catch { /* not kept: picked again next time */ }
+    await new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(value, key); t.oncomplete = res; t.onerror = () => rej(t.error); });
+  } catch { /* not kept: fetched or picked again next time */ }
 }
-export async function recallFolder() {
+async function recall(key) {
   try {
     const db = await kv();
-    return await new Promise((res) => { const r = db.transaction("kv").objectStore("kv").get("hvsc"); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); });
+    return await new Promise((res) => { const r = db.transaction("kv").objectStore("kv").get(key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); });
   } catch { return null; }
 }
+export const rememberFolder = (handle) => remember("hvsc", handle);
+export const recallFolder = () => recall("hvsc");
 export async function folderAccess(handle) {
   if (await handle.queryPermission({ mode: "read" }) === "granted") return true;
   return await handle.requestPermission({ mode: "read" }) === "granted";

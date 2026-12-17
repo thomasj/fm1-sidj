@@ -179,6 +179,8 @@ int main(void)
     CHECK(rx.cutoff_scale == RX_CUTOFF_ONE && rx.cutoff_off == 0 && !rx.fmode_ovr && !rx.v[1].filt_ovr && !rx.v[0].shift_on);
     CHECK(remix_derive(&rx, 5) == 0x3a && remix_derive(&rx, 10) == 0x01 && remix_derive(&rx, 0x17) == 0x50);
     CHECK(((remix_derive(&rx, 0x16) << 3) | (remix_derive(&rx, 0x15) & 7)) == 1500);
+    rx.v[0].mute = 1;                       /* (not neutral: the registers derived) */
+    CHECK(remix_refresh(&rx, RX_NV, o, 32) == 0 && remix_refresh(&rx, 30, o, 32) == 0);   /* no such voice: nothing */
     printf(fails ? "remix_test FAIL\n" : "remix_test PASS\n");
     return fails != 0;
 }

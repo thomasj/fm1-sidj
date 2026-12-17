@@ -361,6 +361,12 @@ def main():
             if len(r) >= 65 and r[58]:
                 err = struct.unpack("<i", bytes(r[59:63]))[0] / 1000
                 print(f"        following a clock: {err:+.1f} ms off it, speed {(r[63] | r[64] << 8) / 40.96:.1f} %")
+            if len(r) >= 83 and (r[65] or r[66]):
+                states = ["off", "scanning", "found", "none", "connecting", "connected", "setting up", "streaming",
+                          "refused", "no last", "failed", "ready"]
+                name = bytes(r[67:83]).split(b"\0")[0].decode("ascii", "replace")
+                print(f"        Bluetooth: {'streaming to a speaker' if r[65] else 'not streaming'}  state "
+                      f"{states[r[66]] if r[66] < len(states) else r[66]}  first speaker {name or '-'}")
     elif a.cmd == "wipe":
         if dev.ask(WIPE, b"WIPE", timeout=60.0)[0]:
             raise SystemExit("wipe failed")

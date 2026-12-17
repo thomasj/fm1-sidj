@@ -17,6 +17,7 @@ import hashlib
 import os
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -212,6 +213,28 @@ def tree_version():
 
 def build_app():
     flags = [*CFLAGS, *FPU, "-Ifirmware/hal", "-Ifirmware/src", "-Isid", "-Ibuild/gen"]
+    base = SRC / "third_party/fm1-base"
+    rf_table = base / "bsp/chip/ble_rf_tables_v15.h"
+    if not rf_table.is_file():
+        raise SystemExit("third_party/fm1-base is missing: git submodule update --init --recursive")
+    (GEN / "ble_rf_tables.h").write_bytes(rf_table.read_bytes())
+    # Bind the radio headers to SiDJ's HAL, not a second IRQ/timer implementation.
+    for name in ("fm1_ble.h", "fm1_ble_rf.h", "fm1_bredr.h"):
+        header = (rf_table.parent / name).read_text()
+        for shared in ("fm1_irq.h", "fm1_cc.h", "fm1_time.h"):
+            header = header.replace(f'#include "{shared}"', f'#include <{shared}>')
+        (GEN / name).write_text(header)
+    # fm1-base's Bluetooth stack as pinned, with SiDJ's patches (third_party/patches/fm1-base-*.patch: the stream from SiDJ's mono mix),
+    # applied to a copy in build/gen: the submodule itself stays as it is
+    bt = GEN / "fm1-base"
+    shutil.rmtree(bt, ignore_errors=True)
+    shutil.copytree(base / "bt", bt / "bt")
+    for patch in sorted((SRC / "third_party/patches").glob("fm1-base-*.patch")):
+        r = subprocess.run(["patch", "-p1", "-s", "-N", "-d", str(bt), "-i", str(patch)], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit(f"{patch.name} does not apply to third_party/fm1-base:\n{r.stdout}{r.stderr}")
+    flags += [f"-I{path.relative_to(SRC)}" for path in
+              (bt / "bt/br", bt / "bt/ble", base / "bsp/chip")]
     for flag in ("SIDJ_CDC", "SIDJ_TRS"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/sidj.c
         if v in ("0", "1"):
@@ -295,11 +318,13 @@ def check(img, syms, dis, rt):
         return int(mm.group(1), 16) if mm else 0
     bss = sym("_bss_end") - 0x01C08000
     pool = sym("_pool_end") - sym("_pool_start")
-    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of 98304; pool {pool} B of {0x54000}")
-    if bss > 96 * 1024:
+    ram_capacity = 104 * 1024
+    pool_capacity = 0x52000
+    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_capacity}; pool {pool} B of {pool_capacity}")
+    if bss > ram_capacity:
         errors.append("RAM region overflow")
-    if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
-        errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
+    if pool_capacity - pool < 8192:                     # keep >= 8 KiB of the pool spare
+        errors.append(f"pool headroom {pool_capacity - pool} B < 8192 B")
     return errors, notes
 
 
