@@ -210,9 +210,9 @@ static uint8_t sid_read_cb(void *ctx, int chip, uint8_t reg) { (void)ctx; return
 
 static uint32_t chip_clock(void)            /* the chips' clock: the tune's, on the vinyl fader */
 {
-    uint32_t clk = eng_ntsc ? C64_NTSC_HZ : C64_PAL_HZ;
+    uint32_t clk = eng_ntsc ? C64_NTSC_HZ : C64_PAL_HZ, v = (uint32_t)(1000 + eng_vinyl);   /* (the fader read once) */
     if (eng_deck_off) return clk;
-    return clk / 1000u * (uint32_t)(1000 + eng_vinyl) + clk % 1000u * (uint32_t)(1000 + eng_vinyl) / 1000u;
+    return clk / 1000u * v + clk % 1000u * v / 1000u;
 }
 
 static int32_t fol_div(int32_t a, uint32_t m, uint32_t d)   /* a x m / d, signed (no signed 64-bit divide here) */

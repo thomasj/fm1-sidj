@@ -77,7 +77,7 @@ note, waveform, envelope and pulse width; the filter is beneath them.
 | `SELECT` | the next / previous song |
 | `PRESETS` | the subsong |
 | `ALGORITHM` | the output: the emulated SID, ASID, both, or the emulated SID with a MIDI clock |
-| `MASTER` | the level at the audio jack |
+| `MASTER` | the level at the audio jack, or the Bluetooth speaker's |
 | `SEQ` | back to the song list |
 
 A song or subsong picked with `SELECT` or `PRESETS` stops the one playing and waits for `PLAY`.

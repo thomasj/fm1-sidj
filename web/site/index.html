@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SiDJ · SID player and live remixer for the M-VAVE FM-1</title>
-<meta name="description" content="SiDJ turns the M-VAVE FM-1 into a C64 music deck: every tune in the High Voltage SID Collection on a cycle-exact Commodore 64, remixed live from the panel, out to real SID chips and over USB audio. Free and open source.">
+<meta name="description" content="SiDJ turns the M-VAVE FM-1 into a C64 music deck: every tune in the High Voltage SID Collection on a cycle-exact Commodore 64, remixed live from the panel, out to real SID chips, over USB audio or to a Bluetooth speaker. Free and open source.">
 <meta property="og:title" content="SiDJ · SID player and live remixer for the M-VAVE FM-1">
 <meta property="og:description" content="Forty years of C64 music on the FM-1, remixed live: transpose, mute, solo, filter, LFOs, tempo and a vinyl fader. Free and open source.">
 <meta property="og:image" content="https://thomasj.github.io/fm1-sidj/img/social.png">
@@ -100,8 +100,8 @@ section.alt { background: linear-gradient(180deg, transparent, rgba(255, 255, 25
 .feature p { color: var(--muted); font-size: .94rem; margin: 0; }
 
 /* steps */
-.step { display: grid; grid-template-columns: 64px 1fr; gap: 22px; margin-top: 30px; }
-@media (max-width: 600px) { .step { grid-template-columns: 1fr; gap: 10px; } }
+.step { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 22px; margin-top: 30px; }   /* (minmax: a long unwrapped line shrinks, never widens the page) */
+@media (max-width: 600px) { .step { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 .num { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font: 800 1.5rem/1 ui-monospace, Menlo, monospace;
        color: #08090c; background: var(--c); box-shadow: 0 10px 30px color-mix(in srgb, var(--c) 35%, transparent); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; margin: 14px 0; }
@@ -217,7 +217,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
       <div class="feature" style="--c:var(--r)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15V9M9 15V3M15 15v-5"/><circle cx="3" cy="7" r="1.6"/><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="8" r="1.6"/></svg></div>
         <h3>Remix every voice</h3><p>Hold a key on the FM-1 or a MIDI keyboard and the voice follows, in time. Mute, solo, swap waveforms, bend envelopes and pulse width, push the cutoff up to 16×, give each voice its own LFO, and ride the tempo and a vinyl fader, from the panel or a controller's CCs. Two buttons put it all back.</p></div>
       <div class="feature" style="--c:var(--b)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="12" height="10" rx="1.5"/><path d="M6 1v3M9 1v3M12 1v3M6 14v3M9 14v3M12 14v3"/></svg></div>
-        <h3>Real SID, USB audio</h3><p>Drive a SidStation, TherapSID, TeensyROM or USBSID-Pico over ASID, remix included, alone or alongside the emulation. Over the same cable the FM-1 is a driverless audio interface: the mix, or each voice on its own channel, straight into your DAW. And a MIDI clock in time with the tune, its beat found from the tune itself, to sync a drum machine; or the tune follows the clock that comes in.</p></div>
+        <h3>Real SID, USB audio, Bluetooth</h3><p>Drive a SidStation, TherapSID, TeensyROM or USBSID-Pico over ASID, remix included, alone or alongside the emulation. Over the same cable the FM-1 is a driverless audio interface: the mix, or each voice on its own channel, straight into your DAW. With no cable at all, it plays to a Bluetooth speaker or headphones. And a MIDI clock in time with the tune, its beat found from the tune itself, to sync a drum machine; or the tune follows the clock that comes in.</p></div>
       <div class="feature" style="--c:var(--w)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="14" height="10" rx="1.5"/><path d="M6 16h6M9 13v3"/></svg></div>
         <h3>Try it first</h3><p>The <a href="emu/">browser emulator</a> runs the very same firmware, panel and all. Drop a .sid on it and play.</p></div>
     </div>
@@ -238,7 +238,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
       <div class="feature" style="--c:var(--b)"><h3>No aliasing</h3><p>Pulse, sawtooth and the combined waveforms are averaged over every cycle of
         each sample instead of picked once a sample: narrow pulses stay steady and edges stay clean.</p></div>
       <div class="feature" style="--c:var(--w)"><h3>Measured, not guessed</h3><p>The SID writes match libsidplayfp's own C64 at a median of
-        99.99 % (PSID) and 99.92 % (RSID) over random HVSC tunes, and the audio load is measured on the FM-1 with the heaviest tunes found: no dropouts, by design.
+        99.99 % (PSID) and 99.92 % (RSID) over random HVSC tunes. The audio load is measured on the FM-1 with the heaviest tunes found, and SiDJ's limits keep them in time; only on a Bluetooth speaker may the very heaviest break up when remixed.
         <a href="https://github.com/thomasj/fm1-sidj#verification">The details</a>.</p></div>
     </div>
   </div>
@@ -268,8 +268,9 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
         <p class="small">The installer works from M-VAVE's own firmware (V16 or V15), from Felucca, from X0X and from other open firmwares built on Felucca's
           updater. If a write is interrupted, the FM-1 stays in update mode: reconnect it and press Install again. If the FM-1 no longer
           starts, it falls back by itself. Two failed starts give a safe mode where PLAY tries again, and four give the chip's own update
-          mode, which OCT− and OCT+ held for 5 seconds also reach. From there, the README's <span class="mono">tools/fm1_rescue.sh</span> or
-          Leo Kuroshita's FM-1 Transporter puts firmware back.</p>
+          mode, which OCT− and OCT+ held for 5 seconds also reach. From there, Julius Vitkauskas's
+          <a href="https://github.com/jvitkauskas/m-flasher">M-Flasher</a> (Windows, macOS, Linux) installs SiDJ or M-VAVE's firmware;
+          the README's <span class="mono">tools/fm1_rescue.sh</span> and Leo Kuroshita's FM-1 Transporter are further ways back.</p>
         <p class="small warn">SiDJ is free software with no warranty. Installing custom firmware is at your own risk.</p>
         <details>
           <summary>Go back to the official firmware</summary>
@@ -366,6 +367,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
             <div class="cheat"><span class="keys"><kbd>KNOB 2</kbd></span><span>output: emulated SID, ASID, both, or SID+CLK (the emulated SID with a MIDI clock)</span></div>
             <div class="cheat"><span class="keys"><kbd>KNOB 3</kbd></span><span>USB audio: the mix, or the mix and each voice</span></div>
             <div class="cheat"><span class="keys"><kbd>SAVE</kbd></span><span>keep these settings</span></div>
+            <div class="cheat"><span class="keys"><kbd>GLO</kbd></span><span>the Bluetooth speaker: REC scans, SELECT picks, PLAY connects</span></div>
           </div>
           <p class="cheatgroup">Playing</p>
           <div class="cheats">
@@ -374,7 +376,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
             <div class="cheat"><span class="keys"><kbd>SELECT</kbd></span><span>the next or previous song</span></div>
             <div class="cheat"><span class="keys"><kbd>PRESETS</kbd></span><span>the subsong</span></div>
             <div class="cheat"><span class="keys"><kbd>ALGORITHM</kbd></span><span>output: emulated SID, ASID, both, or SID+CLK (the emulated SID with a MIDI clock)</span></div>
-            <div class="cheat"><span class="keys"><kbd>MASTER</kbd></span><span>the level at the audio jack</span></div>
+            <div class="cheat"><span class="keys"><kbd>MASTER</kbd></span><span>the level at the audio jack, or the Bluetooth speaker's</span></div>
             <div class="cheat"><span class="keys"><kbd>SEQ</kbd></span><span>back to the song list</span></div>
             <div class="cheat"><span class="keys"><kbd>GLO</kbd><i>&amp;</i><kbd>PLAY</kbd></span><span>SID+CLK: a click on the clock's beats, on or off</span></div>
           </div>

@@ -638,10 +638,11 @@ static void ui_rx_knob(int k, int32_t d, int enc)
                                                          * player call more or less a beat (3 fast): the tempos
                                                          * the tune can have */
             int cm = (int)eng_calls_min_x10, b = 0, n;
+            int bpm = (int)eng_clk_bpm_x10;     /* read once: the audio interrupt can clear it meanwhile */
             char b2[32] = "MIDI CLOCK: ";
             if (cm <= 0) break;
-            if (eng_clk_manual && eng_clk_bpm_x10) {
-                n = (cm + eng_clk_bpm_x10 / 2) / eng_clk_bpm_x10 - d * (fast ? 3 : 1);
+            if (eng_clk_manual && bpm) {
+                n = (cm + bpm / 2) / bpm - d * (fast ? 3 : 1);
                 if (n < 1) n = 1;
                 while (cm / n > ENG_CLK_MANUAL_MAX) n++;
                 b = cm / n;
@@ -1001,8 +1002,10 @@ static void draw_top(void)                  /* rows 0 .. 35 */
             draw_scrolled(6, lim, 2, &FONT_B, b, C_HI);
         }
         cv_text(nx, 2, &FONT_S, t, ui.nsongs > 1 ? C_WHITE : C_GRAY);
-        if (eng_loaded)                     /* playing, paused, or ended (at the song's end or a crash) */
-            draw_transport(tx, 5, eng_playing ? 0 : ui.ended ? 2 : 1, eng_playing ? C_HI : C_WHITE);
+        if (eng_loaded) {                   /* playing, paused, or ended (at the song's end or a crash) */
+            int playing = eng_playing;      /* (read once: the symbol and its colour agree) */
+            draw_transport(tx, 5, playing ? 0 : ui.ended ? 2 : 1, playing ? C_HI : C_WHITE);
+        }
         {                                   /* the composer, then (right) the output and the time */
             const uint16_t *len = 0; int nlen = 0; uint32_t ds = eng_elapsed_ds();
             int32_t rx0;

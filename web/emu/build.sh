@@ -13,7 +13,7 @@ mkdir -p build/gen build/emu
 "$PY" tools/gen_words.py firmware/words.tsv web/words build/gen/ann_words.h >/dev/null   # the screen reader's words
 U="sid/sid.c sid/sid_tables.c firmware/src/app/engine.c firmware/src/app/remix.c firmware/src/app/asid.c firmware/src/c64/cpu6502.c firmware/src/c64/c64.c firmware/src/c64/sidfile.c"
 # shellcheck disable=SC2086
-emcc -O2 -std=gnu99 -Wall -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+emcc -O2 -std=gnu99 -Wall -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
     -DSIDJ_HOST -DSIDJ_WEB -DSIDJ_VERSION="\"$(tools/version.sh)\"" -Ifirmware/src -Isid -Ibuild/gen \
     --no-entry -sSTANDALONE_WASM -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=33554432 -sFILESYSTEM=0 \
     -o build/emu/sidj.wasm web/emu/sidj_web.c $U

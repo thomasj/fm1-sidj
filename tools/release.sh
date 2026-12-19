@@ -94,7 +94,9 @@ fi
 OLD=""
 if git rev-parse -q --verify refs/heads/public >/dev/null; then
     OLD=$(git rev-parse refs/heads/public)      # (refs/heads: a remote named public makes "public" ambiguous)
-    git worktree add -q -B "$BR" "$WT" refs/heads/public
+    [ "$BR" = public ] || git branch -f "$BR" refs/heads/public
+    git worktree add -q --detach "$WT" "refs/heads/$BR"   # (not -B public: git resolves the bare name, the
+    git -C "$WT" symbolic-ref HEAD "refs/heads/$BR"       #  remote's too, "refname 'public' is ambiguous")
 else                                        # the first release: no history at all
     git worktree add -q --detach "$WT"
     git -C "$WT" switch -q --orphan "$BR"

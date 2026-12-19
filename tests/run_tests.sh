@@ -8,38 +8,38 @@
 # $FM1_STOCK, M-VAVE's V15 and V16 packages (space-separated), adds them to the rescue tool's test.
 set -e
 cd "$(dirname "$0")/.."
-CC="${CC:-cc}"
+CC="${CC:-cc}"                              # the C builds here fail on any warning (-Werror), the emulator's too
 HVSC="${HVSC:-$HOME/Music/C64Music}"
 mkdir -p build/host build/scenarios
 echo "== sid_ref_test"
 make -s test
 echo "== stems_test (the voices as stems: each its voice alone, the three add up to the output)"
-$CC -O2 -Wall -Wextra -std=c11 -Isid -o build/host/stems_test tests/stems_test.c sid/sid.c sid/sid_tables.c -lm
+$CC -O2 -Wall -Werror -Wextra -std=c11 -Isid -o build/host/stems_test tests/stems_test.c sid/sid.c sid/sid_tables.c -lm
 build/host/stems_test
 echo "== cpu_test (the 6510 core against the 6502 functional test)"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/cpu_test tests/cpu_test.c firmware/src/c64/cpu6502.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/cpu_test tests/cpu_test.c firmware/src/c64/cpu6502.c
 build/host/cpu_test
 echo "== sidfile_test"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/sidfile_test tests/sidfile_test.c firmware/src/c64/sidfile.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/sidfile_test tests/sidfile_test.c firmware/src/c64/sidfile.c
 build/host/sidfile_test
 echo "== c64_test (interrupts, timers, banking, the KERNAL replacement)"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/c64_test tests/c64_test.c firmware/src/c64/c64.c firmware/src/c64/cpu6502.c firmware/src/c64/sidfile.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/c64_test tests/c64_test.c firmware/src/c64/c64.c firmware/src/c64/cpu6502.c firmware/src/c64/sidfile.c
 build/host/c64_test
 echo "== beat_test (the tune's beat for the MIDI clock: grids found, folded, refused)"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/beat_test tests/beat_test.c firmware/src/app/beat.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/beat_test tests/beat_test.c firmware/src/app/beat.c
 build/host/beat_test
 echo "== remix_test"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/remix_test tests/remix_test.c firmware/src/app/remix.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/remix_test tests/remix_test.c firmware/src/app/remix.c
 build/host/remix_test
 echo "== asid_test (the ASID sink against the protocol's message layout)"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/asid_test tests/asid_test.c firmware/src/app/asid.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/asid_test tests/asid_test.c firmware/src/app/asid.c
 build/host/asid_test
 echo "== enc_test (the encoder decoder: one click, one step, slow or fast)"
-$CC -O2 -Wall -Wextra -std=c11 -o build/host/enc_test tests/enc_test.c
+$CC -O2 -Wall -Werror -Wextra -std=c11 -o build/host/enc_test tests/enc_test.c
 build/host/enc_test
 echo "== bt_sbc_same_test (the Bluetooth stream from the mono mix: joint stereo's frames, byte for byte)"
 if [ -f build/gen/fm1-base/bt/br/bt_sbc.c ]; then
-    $CC -O2 -Wall -std=c11 -Ibuild/gen -Ibuild/gen/fm1-base/bt/br -o build/host/bt_sbc_same_test tests/bt_sbc_same_test.c
+    $CC -O2 -Wall -Werror -std=c11 -Ibuild/gen -Ibuild/gen/fm1-base/bt/br -o build/host/bt_sbc_same_test tests/bt_sbc_same_test.c
     build/host/bt_sbc_same_test
 else
     echo "  skip (run ./build.sh first: it makes the patched fm1-base in build/gen)"
@@ -47,7 +47,7 @@ fi
 echo "== storage_test"
 $CC -O1 -w -Ifirmware/src -o build/host/storage_test tests/storage_test.c
 build/host/storage_test
-$CC -O1 -Wall -Wextra -Wno-unused-function -std=c11 -o build/host/songs_test tests/songs_test.c
+$CC -O1 -Wall -Werror -Wextra -Wno-unused-function -std=c11 -o build/host/songs_test tests/songs_test.c
 build/host/songs_test
 echo "== host scenarios"
 host/build_host.sh
@@ -95,7 +95,7 @@ fi
 # the browser emulator: built and run headless (needs Emscripten and node)
 if command -v emcc >/dev/null && command -v node >/dev/null; then
     echo "== emu_test (the browser emulator, headless in node)"
-    web/emu/build.sh >/dev/null 2>&1 || { echo "web/emu/build.sh failed"; exit 1; }
+    web/emu/build.sh > build/host/emu-build.log 2>&1 || { cat build/host/emu-build.log; echo "web/emu/build.sh failed"; exit 1; }
     node tests/emu_test.mjs "$SID1"
     echo "== site_test (the site's song module against the device's song store, in the emulator)"
     node tests/site_test.mjs "$SID1" "$SID2" "$HVSC"
