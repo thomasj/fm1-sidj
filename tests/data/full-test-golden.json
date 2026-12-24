@@ -1,0 +1,842 @@
+{
+ "DEMOS/0-9/4kefrenzy.sid": {
+  "md5": "e3ff110dde0b82b18ff5cd250774d13f",
+  "audio": "b2fe893ffacaced92c3d2b2d5f5cd9b9",
+  "bpm_x10": 939,
+  "beats": "f049b27f4ddea07caaee2a435d2e8cae"
+ },
+ "DEMOS/A-F/Exevil_01.sid": {
+  "md5": "1e1a4942e8b1bd444444b5e21e121030",
+  "audio": "380cab2c4d3d7651226c503c4f6cf0c3",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "DEMOS/M-R/Mini_Mania_tune_4.sid": {
+  "md5": "0b0eaddfe2d6c0315565c57c63f64d1f",
+  "audio": "294dd37bb4569ecb7285aee3d71965e0",
+  "bpm_x10": 1252,
+  "beats": "74a950e90efe69988e15b2590c10a5f8"
+ },
+ "DEMOS/S-Z/Test.sid": {
+  "md5": "6e7cf9ed3a29a87b913c80db616a0413",
+  "audio": "dee16ea728eafabd659dce021c65fa4a",
+  "bpm_x10": 1252,
+  "beats": "5b7152f61879a3818f98e9af53ed1070"
+ },
+ "DEMOS/UNKNOWN/Fuer_Elise.sid": {
+  "md5": "c2ffc53aaeafa4772b9735909daa10eb",
+  "audio": "c369c738e96a6a8ddefa334f9ee746e6",
+  "bpm_x10": 749,
+  "beats": "1efd488e97fcd61815d93005d2203f5a"
+ },
+ "DEMOS/UNKNOWN/Master_Composer/Sync_Clock.sid": {
+  "md5": "276fd8da30c20207a6790ed1bd6ab627",
+  "audio": "bf96fbfb212cfacdbb8f0d64dc4b707c",
+  "bpm_x10": 1320,
+  "beats": "c3d01726ba4dc3709746764fdf021e4a"
+ },
+ "DEMOS/UNKNOWN/Unknown_171.sid": {
+  "md5": "8f1ddf96e044b89eac87635a8a64aef7",
+  "audio": "bb7296ec89f5c404326f2d889cef2a85",
+  "bpm_x10": 1000,
+  "beats": "adb23f084d804afd9eb47aeaeef30280"
+ },
+ "GAMES/A-F/Doc_Cosmos.sid": {
+  "md5": "2022b13577db91d9938f6fed22171beb",
+  "audio": "0aecc88381184ccbf04443767a5b9e27",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "GAMES/M-R/Mr_Wiz.sid": {
+  "md5": "083a9a19bd52c38eb8a661a404a5c343",
+  "audio": "291ddab886fd8809bd29ec6807cce1c7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "GAMES/S-Z/Tour_de_Europe.sid": {
+  "md5": "c129bceda6fd35061d93dd633b3842de",
+  "audio": "b5329b3c4c658fb03b8ffc6803e356df",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/A/A-Man/Genesis.sid": {
+  "md5": "38cbebba39241f3ee1cc58ab34e90c25",
+  "audio": "d15507b7265950f5f51e3a889f5e8564",
+  "bpm_x10": 1252,
+  "beats": "45326ea9eb174be0402bd4291cfaacaa"
+ },
+ "MUSICIANS/A/A-Man/Phat_Frog_2SID.sid": {
+  "md5": "d63a9fedd72ac36daa955409af6d58b9",
+  "audio": "dbee759829943dc8a7c379413f03803d",
+  "bpm_x10": 1252,
+  "beats": "39fc5332487b7e3015389db6ee749bfd"
+ },
+ "MUSICIANS/A/Acrouzet/A_Pointless_Quest_2SID.sid": {
+  "md5": "75d3a617d6755107179ad3f973ee0c1f",
+  "audio": "84f699148e308811933ae3175d5e0439",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/A/Acrouzet/Astrolabe_Mono_3SID.sid": {
+  "md5": "bf8edf2bba0da6f6c9261e4ee04cb24e",
+  "audio": "efaabaa6c4f8323212ffe3aebdf47140",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/A/Acrouzet/Pine_Tree_Runway.sid": {
+  "md5": "17a85f3642524c3c610e1e1ad697111e",
+  "audio": "56e04ffc525a361d64ebeb1bb5f9921a",
+  "bpm_x10": 1187,
+  "beats": "e67e4de907adba0842871ba5102f97d9"
+ },
+ "MUSICIANS/A/Alien_WOW/Yeah_Yeah_Wow_Wow.sid": {
+  "md5": "1b5f402709a6545e502e32cb138e59c4",
+  "audio": "fa65b924ac369f8aca5b665b9ae34341",
+  "bpm_x10": 1252,
+  "beats": "ff097f14a3bda10468ff7317c40d347e"
+ },
+ "MUSICIANS/A/Android/Clocktune.sid": {
+  "md5": "b050f8edf2550b8394097160058b933e",
+  "audio": "55d77ce9567c0fa803bc88f8ea3d0613",
+  "bpm_x10": 1308,
+  "beats": "d5f44219bf943af30a4049e34091ffd8"
+ },
+ "MUSICIANS/A/Ass_It/Intro_Wonder.sid": {
+  "md5": "866501b9379ac27323f95437f6275b20",
+  "audio": "6fed153cffcf03cc779eb8a49e640f8b",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/B/Babyface/Back_from_Hell_end_part.sid": {
+  "md5": "f35b7c25e4313a6432ec4d87faefcc8f",
+  "audio": "ca9d5d7a242ef3c8240f9c8ec3e7c61c",
+  "bpm_x10": 939,
+  "beats": "cbee92427a6aa2890388170fade998ac"
+ },
+ "MUSICIANS/B/Banana/IBM_Music_15.sid": {
+  "md5": "1d950752861d50de2005e2197025f176",
+  "audio": "5c52121efa1398eb518a329e838380a5",
+  "bpm_x10": 1265,
+  "beats": "7dcbaaf51eb0d4d4c2f2e5a48b21abca"
+ },
+ "MUSICIANS/B/Batsman/Piraten_2SID.sid": {
+  "md5": "3c5ea84c5dfd5f88e471954975ed90fa",
+  "audio": "31f485976c407f434c8c322cd68c8fe2",
+  "bpm_x10": 715,
+  "beats": "9d326dc56a5b77410f7e1c000bd67fc0"
+ },
+ "MUSICIANS/B/Bayliss_Richard/Blastopia_DX.sid": {
+  "md5": "4ad22b5a90890be2dbaaf0527974f4f4",
+  "audio": "d98121ff84439074eb611dc3be6768b4",
+  "bpm_x10": 1252,
+  "beats": "39fc5332487b7e3015389db6ee749bfd"
+ },
+ "MUSICIANS/B/Bayliss_Richard/Loadertune.sid": {
+  "md5": "c6036801e79a617744ab454700142b7d",
+  "audio": "6ad2bc7578c34efb619b86a3c40de4c7",
+  "bpm_x10": 1252,
+  "beats": "39fc5332487b7e3015389db6ee749bfd"
+ },
+ "MUSICIANS/B/Bayliss_Richard/Such_a_Wonderful_Dream.sid": {
+  "md5": "f2278dc666a99ac7737a563c980df071",
+  "audio": "6b06af94e47efba52413e48a085f4c33",
+  "bpm_x10": 1252,
+  "beats": "2b3b95e3f7f97e92c852239e83c247a7"
+ },
+ "MUSICIANS/B/Beben_Wally/Total_Eclipse.sid": {
+  "md5": "1249639804002377315f737261c27e6d",
+  "audio": "c130b84581b8544500941db625f0e33c",
+  "bpm_x10": 939,
+  "beats": "1d8e05966bf1ac11c5a2d630a512bee3"
+ },
+ "MUSICIANS/B/Blade/Melodic_Madness.sid": {
+  "md5": "dfb421affba985551fff9efdd93fb27e",
+  "audio": "761c2cded0dd82af67c2357fd00f8a2c",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/B/Blues_Muz/Gallefoss_Glenn/Techno.sid": {
+  "md5": "9ada5a9cff269f1f236d9b86dfbd01f8",
+  "audio": "1635b319c7bcfe8ca9872703ec060f3a",
+  "bpm_x10": 1252,
+  "beats": "8c9b05b8dd1ec4e3a4d327d9eee854b1"
+ },
+ "MUSICIANS/B/Blues_Muz/Roestoeen_Kristian/Bravo.sid": {
+  "md5": "872c9f4a6e390852b4ed62bdd180439c",
+  "audio": "30571cb87dffae6de9a2bb0801c68793",
+  "bpm_x10": 939,
+  "beats": "0497a0665d768b4414e76822062d3856"
+ },
+ "MUSICIANS/B/Bogas_Ed/Park_Patrol.sid": {
+  "md5": "3fe41b0c4f1d7eeac195a007dfee1212",
+  "audio": "ebca7ed6f9ec23018f805c46abfcb39a",
+  "bpm_x10": 1495,
+  "beats": "dbccbc5de410a8709f54e552d5361645"
+ },
+ "MUSICIANS/B/Bond_Alan/One_Voice_Tune_2_BASIC.sid": {
+  "md5": "1bd64d3cb62644cf8c01d2528037962f",
+  "audio": "efaabaa6c4f8323212ffe3aebdf47140",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/B/Booker/Chujnia_jak_chuj.sid": {
+  "md5": "b2799dc52b80491dae5e01a85d786c0a",
+  "audio": "05d7e9ec2bafc2e6a8152ebf2daea9e9",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/B/Booker/Usura.sid": {
+  "md5": "db7526fa7900742e302fcd330137b5cc",
+  "audio": "81a7c2022b8c19967fb330edf9c82556",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/B/Buddha/Last_Party_2SID.sid": {
+  "md5": "411a9ea4bfec7e8a18caaee011411bfd",
+  "audio": "26cb7c2a2f6ebbce5daa0206fbb7f4e2",
+  "bpm_x10": 939,
+  "beats": "428ac74816d29511bee98048f8ea2f8a"
+ },
+ "MUSICIANS/C/Callet_Charles/Hostages.sid": {
+  "md5": "ef6bbabd9db4d97cf386c918764da606",
+  "audio": "613c1e8e4d1c769c3611324a40bf7b88",
+  "bpm_x10": 1252,
+  "beats": "c148591601676c6be723bf06084b209d"
+ },
+ "MUSICIANS/C/Cavi/Arcanum_end.sid": {
+  "md5": "5f54f5fe412fbc402ed9cdc2b8baba67",
+  "audio": "cce8852b0be51361d4a721d6f7239745",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/C/Chiummo_Gaetano/A_Walk_in_the_Countryside_3SID.sid": {
+  "md5": "4faa310aa39c2257a6bc0924457273ea",
+  "audio": "efaabaa6c4f8323212ffe3aebdf47140",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/C/Chubrock/Dreamtime_tune_5.sid": {
+  "md5": "9a53d587c67555bbe3eec59bfbd66746",
+  "audio": "f8489cf1fb3ac46cb59a2c2f731d9245",
+  "bpm_x10": 1252,
+  "beats": "eff9a238be5c129dde721a7a546c0bfb"
+ },
+ "MUSICIANS/C/Compod/Trance_4_Agniesia.sid": {
+  "md5": "fa19b198f69fed6eaee4557f554ed274",
+  "audio": "48e8edadbde13f923fe9b5c1d7f9f6a5",
+  "bpm_x10": 1503,
+  "beats": "b3a751c020abdd28b948191320d2e9ba"
+ },
+ "MUSICIANS/C/Cross_Saul/Toddlers_Dream_Theme.sid": {
+  "md5": "83bdf258130d71419c7e744e1fa88df1",
+  "audio": "eada03f12680fa455c12178c006f8abd",
+  "bpm_x10": 1503,
+  "beats": "33d2659747645699a28024f1c5b53d38"
+ },
+ "MUSICIANS/D/DJ_Space/Ride.sid": {
+  "md5": "ab84cbccb7351d211b54ee9ea8831e60",
+  "audio": "a3ad9ef08feab43e78640b1a9eaa2f3e",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/DRAX/Worktunes/Blabla.sid": {
+  "md5": "0abdf29a8a8026b019710ad814555fc8",
+  "audio": "c4ba2b278b88c2b0079eb1277c99097d",
+  "bpm_x10": 1252,
+  "beats": "0fdad78ee34b35d8879651793f2dc0fb"
+ },
+ "MUSICIANS/D/DaFunk/Fourteen_Towers.sid": {
+  "md5": "d75cc522346fce93276bdbe263099937",
+  "audio": "425763f5986f2dfb7ac485f01894192f",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Daglish_Ben/Harvey_Headbanger.sid": {
+  "md5": "ebcd94381327ca5cd79d42665f5453b6",
+  "audio": "986562e93c84bf6de117954d023a26d3",
+  "bpm_x10": 751,
+  "beats": "82fe596c799c14d2efe91c73c4a3b986"
+ },
+ "MUSICIANS/D/Daglish_Ben/Last_Ninja.sid": {
+  "md5": "4e43a3a1d7cbf8755fa284bee4a47b00",
+  "audio": "c675532e583eb9f60e3cbb8ed0215d84",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Data/Focus_0.sid": {
+  "md5": "842e9fcdb55b6f3fea1526720317fe4d",
+  "audio": "26b637a4ff74aa7701754784afbe7e0c",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Deenen_Charles/B_A_T.sid": {
+  "md5": "af6395260932425f8a2fe0cac80b4017",
+  "audio": "28b92e4145388d46187cd7cda7fb9792",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Devilock/Get_Ready.sid": {
+  "md5": "1e75c244a7aa5a1b880f85f79aa350ad",
+  "audio": "ac30c986255a093c714eb94700d0d526",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Dokken/Hyper_Cars.sid": {
+  "md5": "680b0008678453379fedfedfc35230f3",
+  "audio": "e05abccfaec9d69feb87d0e219ae6633",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/D/Duck_LaRock/Heart_and_Soul.sid": {
+  "md5": "3cb8b09de902946482d544523f6613d2",
+  "audio": "1ba5d4f131eb4bf24a1cd1492c9182e4",
+  "bpm_x10": 1252,
+  "beats": "f849c7b19de63e708b8fd14bad9d1c95"
+ },
+ "MUSICIANS/E/Ed/Mellow.sid": {
+  "md5": "673a38a9d0b33ec850b3f3b179f98def",
+  "audio": "7c323843d9cadafb90d66fb0d88446b0",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/E/Exile/Mr_Massive.sid": {
+  "md5": "cbf0efce20dbbecfb8c2422fcc912f1a",
+  "audio": "ac57b32cb3c1dddfe3935cd704f852d4",
+  "bpm_x10": 939,
+  "beats": "26dd2cc06d19e1bd7a15473abe43dbb7"
+ },
+ "MUSICIANS/F/FieserWolF/16_Years_Metalvotze.sid": {
+  "md5": "87414e2aff76ef48cbc34108e06080e6",
+  "audio": "7ecab54ce4ade9b17f8bd73533624c69",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/F/Finn/Legendary.sid": {
+  "md5": "28b5302ca05455cba341cf676a94b35b",
+  "audio": "c37143234aee119cf0fc12475fd6c872",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/F/Froyd/Ughala-Tech.sid": {
+  "md5": "2011b6986b5518347c132c9b002ac52f",
+  "audio": "2c8edaef906445abd96b0fa86c291001",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/F/Fulton_Douglas/Pat_the_Hat.sid": {
+  "md5": "f5082a70013a77ab5e72a62ca7fae15b",
+  "audio": "50bd218abbde3a9272c7021f89ec8683",
+  "bpm_x10": 1426,
+  "beats": "ddc81203a234b1557f9ce7f77802181c"
+ },
+ "MUSICIANS/G/Galway_Martin/Arkanoid.sid": {
+  "md5": "175e91cc42c1dd178de08c65b8754afb",
+  "audio": "e2b991729617279d80cd44f1b99eaf7f",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/G/Ganja/K5.sid": {
+  "md5": "4272ae205c647e7e617ee2d532a7f551",
+  "audio": "8577b31d9cf253f72e6b2d20f14999d6",
+  "bpm_x10": 1252,
+  "beats": "4a523267b5bcc6e628cdb140282335b9"
+ },
+ "MUSICIANS/G/Goto80/Djurvisa_foer_Barn.sid": {
+  "md5": "8ce2b99325ecc9cb47db409806e6b26e",
+  "audio": "23a3ed68e12eeda64be86e7774a91df5",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/G/Gregfeel/Sammer_Radio.sid": {
+  "md5": "9c005765aab7eb854ab5c92f4f59aa1a",
+  "audio": "9d6ca87a9baac8001de7b5fb28541aa5",
+  "bpm_x10": 626,
+  "beats": "b7785e35911b767b579df1e1711ae6b9"
+ },
+ "MUSICIANS/G/Groepaz/Sulfo_64.sid": {
+  "md5": "2915cb2acd83087c188feb90fb860431",
+  "audio": "6959494fd00ffacdf74fa21f354869b6",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/H/Harmony_Productions/Enjoy_the_Silence_extended.sid": {
+  "md5": "e219ea3cd09a4d80d63073c0166e7503",
+  "audio": "68a23673a5ac08500041b80755bbbb5c",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/H/Holt_Hein/Chubo.sid": {
+  "md5": "2791fe973f6f0413dcd1af280d47c5c2",
+  "audio": "a78833569747b92d493d01def8c5a886",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/H/Hubbard_Rob/Commando.sid": {
+  "md5": "6d019ecba831a9f853675aac29a61c10",
+  "audio": "9702a382442994832bf8c2183f65e3ad",
+  "bpm_x10": 1252,
+  "beats": "bc0890be3b56c2cb7ce0c75b14092e48"
+ },
+ "MUSICIANS/I/Imaic/Claun.sid": {
+  "md5": "b6101acdf77c5e2d804caa39e8706bfe",
+  "audio": "708c4eb2da89f8c12f164a934166f956",
+  "bpm_x10": 939,
+  "beats": "cea919a9d0711af0ea507e12fc32062c"
+ },
+ "MUSICIANS/I/Imaic/Top_Secret.sid": {
+  "md5": "11db400de69a385c7c41ab543ae25840",
+  "audio": "79d87015ebdedb1ef6f146861659f47d",
+  "bpm_x10": 835,
+  "beats": "f75ebd16c5564f8911b19c68ab1d6ae7"
+ },
+ "MUSICIANS/I/Ivory/Louie_Louie.sid": {
+  "md5": "d949c7911476ad7c4a4e9f96e0a5398b",
+  "audio": "ceb11f89e710416c2a7ef1345ab1810a",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/J/JVD/Double_2SID.sid": {
+  "md5": "c664af619bb4592781588457770bcc0c",
+  "audio": "ec6e2dfe66f811afcc2876531f52a363",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/J/Jack-Paw-Judi/Spacecake.sid": {
+  "md5": "28aca460ddfe6800f4358205f7bf901c",
+  "audio": "caaf47b2d6e328630872a9993a982c7e",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/J/Jammer/ReTriggered.sid": {
+  "md5": "dde43a09108079ad825524c7b61647d3",
+  "audio": "40fac4e346c9d18e3dbdc009a1c17eca",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/J/Jammer/Warped_Speeds.sid": {
+  "md5": "ce72085850a98b9c6e31dff47556b59a",
+  "audio": "c5ef4129e2d9910624194a4e5c6beaab",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/J/Jeff/Snazzy_Hip-Jazz.sid": {
+  "md5": "11e3abf5d405d8b1567a1c819f399af6",
+  "audio": "adc751d36a55913f00d164733546fe83",
+  "bpm_x10": 1252,
+  "beats": "cd01bd9c239add6f3a99a16a625b59d3"
+ },
+ "MUSICIANS/K/KB/Toedlicher_Song.sid": {
+  "md5": "9c1377559e188d87908183b4113e599e",
+  "audio": "e70c7b4a36631d5e8c80677519090af8",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/K/King_Fisher/Im_Going_Out.sid": {
+  "md5": "dcb4077431ab84627742a739d0e46c17",
+  "audio": "11c70fb3884ab19ac28a176218e00405",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/K/Knatter/Huele-song.sid": {
+  "md5": "72b26af47990d770c4f4da9db380fa43",
+  "audio": "7dc4803d884847e28e63b91003776a68",
+  "bpm_x10": 1252,
+  "beats": "ee3ffa34db789239ae61de2cd392930c"
+ },
+ "MUSICIANS/K/Kribust/Coders_Nightmare.sid": {
+  "md5": "c93c89aa1bc58b6a818414d1c19f8ad0",
+  "audio": "d06539d38a8db63b6ea6eec71ffcacac",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/LFT/Platform_Hopping.sid": {
+  "md5": "c2195fe8ea55fd12663183a4938fb76a",
+  "audio": "59de55e4bc1129b8aa15c29f4b99bd77",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/Laxity/Digidag.sid": {
+  "md5": "a5462ecaf51e2efe2f7064f975f10213",
+  "audio": "20c72338ade15acdfb2d2e0a58a27d75",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/Lee_Steve/Falcon_Patrol.sid": {
+  "md5": "f9c2929b8df2cfb58fb80c0be7a84576",
+  "audio": "aa97a19ab513e85f25d6168d1287e519",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/Lft/A_Mind_Is_Born.sid": {
+  "md5": "b29a726924eff64bc15ab44830994e04",
+  "audio": "84f6865cf45f0113ef98a2e134b07078",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/Lft/Platform_Hopping.sid": {
+  "md5": "c2195fe8ea55fd12663183a4938fb76a",
+  "audio": "59de55e4bc1129b8aa15c29f4b99bd77",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/Link/Blue_Juice.sid": {
+  "md5": "1720d01ce01236cc26dd760621ad3fec",
+  "audio": "7dc8a2ac1eabed3ba44c8e06c16e7984",
+  "bpm_x10": 1252,
+  "beats": "7181cffd89116a92eda94551777e4e61"
+ },
+ "MUSICIANS/L/Lisney_James/Sheep_in_Space.sid": {
+  "md5": "b53cdfd146f28753ab4f314ca6f821e8",
+  "audio": "0f9d075c119f5b74e67700f81abde7a2",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/L/LordNikon/Fast_n_Roll.sid": {
+  "md5": "60259c78da79b418bc90a7f237f5fd54",
+  "audio": "56eb85d16db52d051e0cea06af7f5aa4",
+  "bpm_x10": 835,
+  "beats": "c7ec478e9c45e8f4274b78f52f2d2800"
+ },
+ "MUSICIANS/M/MC_Lord/Living_Chips_tune_2.sid": {
+  "md5": "015f2388e6a0e2d276103ca5d8d06bfd",
+  "audio": "37168c8f12f1b73c361423adc4bc5caa",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Magnar/We_Are_New_tune_1.sid": {
+  "md5": "a3dee9825b9f46d419bef1b5fb5bdcb8",
+  "audio": "631af6df1008034815e9fdf81f33b155",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Mahoney/Stocketitts_Grand_Piano.sid": {
+  "md5": "0f8002fd6600d118a5fce407c6c9bb8f",
+  "audio": "d8c8e049e5c974a2c6686fdff82b9ed7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Mateus/Dictator_2.sid": {
+  "md5": "0b387ff55994fa3bc04823e304ceade0",
+  "audio": "a28fc8b64d2d2346d88de46df4fa8c11",
+  "bpm_x10": 939,
+  "beats": "d85c677a119fdb1cd809f27f52c960bb"
+ },
+ "MUSICIANS/M/Mermaid/Montys_back.sid": {
+  "md5": "4bc1db2d6ac44dd1d3e762f221a939b2",
+  "audio": "5449495260ebef45cbf3dbadaf8b3ec6",
+  "bpm_x10": 1252,
+  "beats": "816d81d7ac6fdb6243a45582714fe12b"
+ },
+ "MUSICIANS/M/Merman/Mr_Busy_6581.sid": {
+  "md5": "d5ee47eef59ba9ea0bae53c269bb6868",
+  "audio": "45f6259b6d6e3f24beb78063be1f23bc",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Mike/Taulabda_Delta.sid": {
+  "md5": "5530c90c78c5514cb1a785c1fb2cd185",
+  "audio": "6c03c61135b017660c608586e3054bc8",
+  "bpm_x10": 939,
+  "beats": "9b934cb98a2d8b733ffec9779fdbd02a"
+ },
+ "MUSICIANS/M/Moon/Only_Way.sid": {
+  "md5": "8bb5d4e67c2bcf688e03d4f7540a9236",
+  "audio": "9fd787f53989466a16a7de2be4b9915c",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Morton_Adam/Insane_Speed.sid": {
+  "md5": "03ffd331544f1e3bbdeb1e8b042dcebd",
+  "audio": "42eb209b8a1a34b2cd4ebe6fc182c258",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/M/Mr_Mouse/Metal_Gear_OST_Intro.sid": {
+  "md5": "18eb183df79cb616982aae4e9e32d329",
+  "audio": "44669e49328f8c22a0f3dec447a0ffc0",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/N/Nagie_Sascha/SID_Nation_IX.sid": {
+  "md5": "ab017ac4d8f6a9843e8a7af2dd2155e2",
+  "audio": "2d7b09da333896e5922993b39f3b20de",
+  "bpm_x10": 939,
+  "beats": "eab7ca8b80ccf9b1215cbe5a4fe2812f"
+ },
+ "MUSICIANS/N/Nebula/Drama.sid": {
+  "md5": "b3aa50dbca7af49330d483a8dad73a75",
+  "audio": "65b30f7a8edf5cd9a075f82f5f7807e5",
+  "bpm_x10": 1252,
+  "beats": "2b459ab2eaa92ea232c2cf77728dac32"
+ },
+ "MUSICIANS/N/Nilsen_Ronny/Overhead_over_my_head.sid": {
+  "md5": "1ff73bdbda03793b1d5915504a57c56d",
+  "audio": "2efb73f17ae479c70d3d476c9882e00c",
+  "bpm_x10": 1252,
+  "beats": "33e4f5888d84fd59fd97c256303695ce"
+ },
+ "MUSICIANS/N/Nordischsound/Born_to_Be_Wild.sid": {
+  "md5": "c315151e8125de056183e47ef87bc751",
+  "audio": "284110963e65b0a8387b3c81fca0953d",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/N/Nordischsound/Goatbeat.sid": {
+  "md5": "e0e51a5f5624bf73a95b432194a69751",
+  "audio": "bfd2f77cb71d0e85bf5e7e69e5be8679",
+  "bpm_x10": 939,
+  "beats": "c862a5b1be2559f62200781ded9cd4ce"
+ },
+ "MUSICIANS/O/Ogurlu_Bekir/Two.sid": {
+  "md5": "3112397a644359e35810b1896a8f2b32",
+  "audio": "f2588f912baf773c1a69fcf146c2c17a",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/P/PVCF/Breitbandkatze.sid": {
+  "md5": "cc4d49eafed5836f50335611f683ffc6",
+  "audio": "b752eb8ad448c6b3d3951835fdc91c90",
+  "bpm_x10": 1252,
+  "beats": "26df92227661a5e90e4c67c9a18afa60"
+ },
+ "MUSICIANS/P/Patfield_Kent/Outrun_Splash_Wave.sid": {
+  "md5": "44a87c980be3871b647ddd43ff5cceb5",
+  "audio": "6bf0ab51cb595f25919b1e1521c0e4f5",
+  "bpm_x10": 751,
+  "beats": "648d1d0e457aa5c3b714e050b4ddb9a4"
+ },
+ "MUSICIANS/P/Pievspie/Seuckmo_Ai_tune_2.sid": {
+  "md5": "87bced91e4c90e80637913908be8d6d7",
+  "audio": "66463c68a5c88fa90f85ff90ae69d6fc",
+  "bpm_x10": 939,
+  "beats": "98fba4c90458fd9aeaa15f70be2d1bb1"
+ },
+ "MUSICIANS/P/Prosonix/Pedersen_Stein/Short_Highscore_Tune_Is_Short.sid": {
+  "md5": "26932a244217b49711eab4b5b8e48f0d",
+  "audio": "daaea09ea5b03cde1e805cfa9c003a8a",
+  "bpm_x10": 751,
+  "beats": "c9e47f985fef0364a1a5640e089032c9"
+ },
+ "MUSICIANS/P/Psych858o/No_Bounds.sid": {
+  "md5": "34ee78927520151e30759f795ff3e622",
+  "audio": "8ffddcdc53d2e20387d1053c0942fef2",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/R/Raffi/Intromusic.sid": {
+  "md5": "5c528c868f9c567fb0117ce66cf1daa2",
+  "audio": "c327dc4d7234a047a5af5c1bdb6ae9f4",
+  "bpm_x10": 939,
+  "beats": "1729cd5dbd770e73e487d5f0a74b9a3d"
+ },
+ "MUSICIANS/R/Rami_Jon/Maniac.sid": {
+  "md5": "18dda254c65839737bf1f2dca152d2c7",
+  "audio": "8a6a2a732f0ffa2d201e4af3cd448366",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/R/Razy/Bereft.sid": {
+  "md5": "f20ab56e1f5766e79d8a608c79e7f4f6",
+  "audio": "e2586d4e75d9b021fc9dfa113a78eff6",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/R/Replay/Hostile_tune_5.sid": {
+  "md5": "2d4645c98755db9962d50693ab5f31bd",
+  "audio": "4a569d4a0cc8716ddff2e6d18ad547e5",
+  "bpm_x10": 747,
+  "beats": "887b35b0566ff1e53e6147ce9a943c4b"
+ },
+ "MUSICIANS/R/Rock/Faraway.sid": {
+  "md5": "a367b23a156fe54647ca506cf6aa9cc9",
+  "audio": "db0cf99a08f184fc21ac52e5ea67fa5a",
+  "bpm_x10": 1252,
+  "beats": "1367013428d70a31f8d447de58e217f6"
+ },
+ "MUSICIANS/R/Rosenfeldt_Harald/Demo-Music_2.sid": {
+  "md5": "8ac12d4b05cd33e312f38970c1593115",
+  "audio": "bdecf45e645ef7e69acea8529acd93ef",
+  "bpm_x10": 799,
+  "beats": "97840ead95d391d543fe2972255f62af"
+ },
+ "MUSICIANS/S/SFR/Worktunes/039.sid": {
+  "md5": "2cec5b1af68f777e4c4a97583d2c2c8e",
+  "audio": "5667ae338592d099b390f5adf289498e",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/S/Sabre/Axel_F.sid": {
+  "md5": "c6866bf13fd311196e015a9f7919c7dd",
+  "audio": "344c536fed9a6548802a361de4e28c2d",
+  "bpm_x10": 1121,
+  "beats": "23e37cb1a90b5c1e567db536da506479"
+ },
+ "MUSICIANS/S/Schneider_Markus/For_Shining_8.sid": {
+  "md5": "a11ad77d5a9c6d5e74d03d94900c9502",
+  "audio": "6a41b2cdaa76723869747ab8dca15d27",
+  "bpm_x10": 1252,
+  "beats": "3ff12ccfbaf9bfa1d507fe7316059a77"
+ },
+ "MUSICIANS/S/Shock/Moonlight_Shadow.sid": {
+  "md5": "e1ff7c359fded48b7c7166b50b8e838b",
+  "audio": "322c3854a172c2bda2dddcb3de330223",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/S/Signor/Grawer.sid": {
+  "md5": "45cc14ca831a3976bf9b4ebf52bb0aeb",
+  "audio": "62dc7a85679414a298b420050468e077",
+  "bpm_x10": 1253,
+  "beats": "0095387433185b4e690a8258c491e64e"
+ },
+ "MUSICIANS/S/Slaze/Datajaevel.sid": {
+  "md5": "bb8206a0928e4e6105c4ce502d96c43a",
+  "audio": "185ba67ab091bf140d81e4623e37a435",
+  "bpm_x10": 939,
+  "beats": "c862a5b1be2559f62200781ded9cd4ce"
+ },
+ "MUSICIANS/S/Sonic/Jupiter_Fracture_2SID.sid": {
+  "md5": "d2af010099ab4a52f6ba827853f1242d",
+  "audio": "29d74292fa243d7990edc5fd3d7a2f48",
+  "bpm_x10": 1252,
+  "beats": "c8fe70cedd2c277f57385d0275f104fb"
+ },
+ "MUSICIANS/S/Speedcracker/Speo.sid": {
+  "md5": "bb86e0c646dbb06b8e00dd33f3cfc008",
+  "audio": "153d738f91b66c80fc875f55e7b6ff9f",
+  "bpm_x10": 1252,
+  "beats": "1367013428d70a31f8d447de58e217f6"
+ },
+ "MUSICIANS/S/Spino2006/Virtual_World_remix.sid": {
+  "md5": "707c9709cc70bf820404fb6731f00964",
+  "audio": "24c09b8bec75828771f4d72ccbb13aa4",
+  "bpm_x10": 1252,
+  "beats": "26b90be280eec4d70cba9b584ebeb677"
+ },
+ "MUSICIANS/S/String/Shit_Song.sid": {
+  "md5": "8a1296fd1e92f0f5e87b785e01fb9480",
+  "audio": "3f29759c938bb9e2396f3084a326aca7",
+  "bpm_x10": 1252,
+  "beats": "5eca9d7a17acfbbbc8a657ffa61df869"
+ },
+ "MUSICIANS/S/Swallow/Wonderland_X_part_1.sid": {
+  "md5": "4d250cfc6fbeb5e7508b31731e84e201",
+  "audio": "b0b0f2ff72d476f559837be0a3b5e1ad",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/TDS/Mr_Wakeupface.sid": {
+  "md5": "cc745d3a4bd417b7cadd6830a51a7da4",
+  "audio": "e11db1cea03a8c6ea5bd1b11deebacd6",
+  "bpm_x10": 939,
+  "beats": "98fba4c90458fd9aeaa15f70be2d1bb1"
+ },
+ "MUSICIANS/T/Taxim/Distinction_97.sid": {
+  "md5": "a5832bbefa68413f7962ab78bbf4f3ab",
+  "audio": "7d0bd46e7b6717bd17558c8a13f7ffa7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/TheK/Fuldans.sid": {
+  "md5": "a42f4c5874e9a0e936b2f5c7b31b7d4c",
+  "audio": "2a4ba2bddae1b211a64ea42c42945a48",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/The_Blue_Ninja/Note_Music_I.sid": {
+  "md5": "eb8cb2d4878cff438f5758b8f2ab6a99",
+  "audio": "479df5a0efe9d2ff3a067618d4167475",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/The_Mighty_Bulldozer/Wonderful_Tunes_and_Graphics_tune_7.sid": {
+  "md5": "6ff4bd3b35776b2c9849c8548c8ff8e2",
+  "audio": "80c6ecacb46c69c172139b33375d2c8d",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/Tichelmann_Kay/Mystic_Art_tune_14.sid": {
+  "md5": "ac5cda2761db57add4427283453464bd",
+  "audio": "d0a5c748d9fa1e21e90bf022512adcc5",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/Tonge_Paul/Demons_Kiss.sid": {
+  "md5": "05cc6fd901e9f1d626cc3bebffc20787",
+  "audio": "5f9c1023f333ebfa7fb3a8401700f090",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/T/Turtle/3-Pack_3_tune_1.sid": {
+  "md5": "e60887ef532581342a6742de0db2939b",
+  "audio": "d97ef5246538aeed871c564313ba6661",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/V/Vandahlia/Abstract_Loader_4.sid": {
+  "md5": "1dbc02033cf36211ad625daa4e58c076",
+  "audio": "60072df1a00ffad00de2ff1ce78f435e",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/V/Voois_Vincent/Look_Ahead_2.sid": {
+  "md5": "235b2bf3ec203980923cb3d82062ebf5",
+  "audio": "24a48f65a56de310a63ac0fbb75ee79f",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/W/Walt/Cornelis.sid": {
+  "md5": "d31646a794c68ae6c39f54938d0e8c82",
+  "audio": "bbc4538fecbe886972bac2f6bf3551a6",
+  "bpm_x10": 939,
+  "beats": "49921a52788e5d7fed402e6053bcf4f0"
+ },
+ "MUSICIANS/W/Waz/Tutti_Frutti_64.sid": {
+  "md5": "e0a806e48cb7131fd9b39061a5f498ab",
+  "audio": "3be87656178ba5e82f80fe4613a538d6",
+  "bpm_x10": 899,
+  "beats": "4bcce3a708f53d55174bdacfd43acbcc"
+ },
+ "MUSICIANS/W/Widding_Roy_Johan/Empire_Strikes_Back.sid": {
+  "md5": "52c8cddd2b79676ef5e774d39b4c54b4",
+  "audio": "4a7d79b6eeb9cce0528b1df4340a75e7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/W/Wisdom/Hard_Return.sid": {
+  "md5": "be35827e2c16e0625e1ad88f6098b9cc",
+  "audio": "beab435886b058714a66e80794c10c4e",
+  "bpm_x10": 1252,
+  "beats": "ca42782446d6ceb4ee54fc28ffb7ed2a"
+ },
+ "MUSICIANS/W/Wuiti/Pulstar.sid": {
+  "md5": "42d112821b7a6b036a28586d0514adc8",
+  "audio": "1aeea0747b662405492a41385fbe56ce",
+  "bpm_x10": 1252,
+  "beats": "f849c7b19de63e708b8fd14bad9d1c95"
+ },
+ "MUSICIANS/Y/Yoko/Lafayette_3.sid": {
+  "md5": "b462200d63dab610276b42ca2bf02f4b",
+  "audio": "b8495479276e6cf48cbfc809d444c3d7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/Y/Yuro/Reactor.sid": {
+  "md5": "8440cda87ae7dca41357c75ccb8f3996",
+  "audio": "97a322270fa6c3b43d0d41e2f498d7e7",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/Z/Zimmermann_Jan/Lethal_Combat.sid": {
+  "md5": "f8b1cb1fe694d99e2c3e7cd3c42d9799",
+  "audio": "1db80e9d4c0f087d61f420624bc94e88",
+  "bpm_x10": 0,
+  "beats": "d41d8cd98f00b204e9800998ecf8427e"
+ },
+ "MUSICIANS/Z/Zyron/Nylon/Carolines_Own_Zoo.sid": {
+  "md5": "ddeb920c27c14163d6f05eea7fb3ff87",
+  "audio": "4c8614639ee28425a0be3247e0409137",
+  "bpm_x10": 1252,
+  "beats": "2b33ddf2c244da28d193bc43bff8bb73"
+ }
+}

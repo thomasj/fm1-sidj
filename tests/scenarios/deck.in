@@ -108,7 +108,8 @@ expect lfotarget0 0
 expect lfodepth0 0
 expect lfoabs0 0
 # a new song starts with the deck back at 100 % and no fader, like the rest of the remix; an
-# RSID tune (@SID4@, its own interrupts) plays at 100 % and no fader, the knobs do nothing
+# RSID tune (@SID4@, its own interrupts) plays at 100 % and no fader, the knobs do nothing (one core;
+# with two its deck works as a PSID's)
 tap GLO
 turn K1 30 20
 turn K2 -5
@@ -128,14 +129,17 @@ expect dframes >47
 expect dframes <53
 turn K1 3
 turn K2 -3
-expect tempo 100
-expect vinyl 0
+one: expect tempo 100
+one: expect vinyl 0
+two: expect tempo 103
+two: expect vinyl -3
 tap LFO
 turn K3 1
-expect lfotarget0 0
+one: expect lfotarget0 0
+two: expect lfotarget0 1
 tap GLO
 wait 2500
-shot glo_rsid.png
+one: shot glo_rsid.png
 turn SELECT -1
 wait 1500
 expect cur 0

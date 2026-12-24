@@ -24,6 +24,7 @@
 #define ENG_SCOPE_N 4096                    /* samples of each voice kept for the scopes: two periods of a
                                              * low note (~45 Hz) and one more to find the trigger in */
 #define ENG_RATE 44100u
+#define ENG_HALF_MAX 512u                   /* eng_half: frames at most (the FM-1's I2S half) */
 
 enum { EV_LOAD, EV_PLAY, EV_STOP, EV_MODEL, EV_RX, EV_RX_RESET, EV_VOLUME, EV_OUTPUT, EV_USB4, EV_RX_SET, EV_CLOCK_RATIO, EV_CLOCK_OFFSET, EV_CLOCK_MANUAL };
 /* EV_CLOCK_MANUAL: pkt = BPM x 10: SID+CLK, no tempo found: the MIDI clock at that tempo, set by
@@ -38,7 +39,8 @@ enum { EV_LOAD, EV_PLAY, EV_STOP, EV_MODEL, EV_RX, EV_RX_RESET, EV_VOLUME, EV_OU
 #define ENG_CLK_RATIOS 7
 #define ENG_CLK_X1 3
 static const uint8_t ENG_CLK_RATIO[ENG_CLK_RATIOS][2] = {{1, 2}, {2, 3}, {3, 4}, {1, 1}, {4, 3}, {3, 2}, {2, 1}};   /* num, den */
-/* EV_USB4: a = 1 USB audio offers four channels (the tempo and fader then share a 100 % cap), 0 the mix */
+/* EV_USB4: a = 1 USB audio offers five channels, the mix and the voices (the tempo and fader then share a 100 % cap),
+ * 0 the mix */
 /* EV_OUTPUT: a = 0 the emulated SID, 1 ASID over USB-MIDI (the emulation runs for the screen,
  * silent), 2 both, 3 the emulated SID and a MIDI clock over USB (ENG_OUT_CLOCK: a load first finds
  * the tune's beat, beat.h, then the clock starts on its first row: Start, 24 pulses a beat, in the
@@ -59,7 +61,8 @@ enum { RX_P_KEY, RX_P_WAVE_TOGGLE, RX_P_MUTE_TOGGLE, RX_P_PW, RX_P_OCT, RX_P_FIN
        RX_P_LFO_RATE, RX_P_LFO_DEPTH, RX_P_LFO_TARGET, RX_P_LFO_SHAPE,   /* voice b's LFO, pkt a delta */
        RX_P_TEMPO,                          /* pkt: a delta in %, 50 .. 200 */
        RX_P_VINYL,                          /* pkt: a delta in 0.1 %, -80 .. 80 */
-       RX_P_SYNC, RX_P_RING };              /* EV_RX_SET only */
+       RX_P_SYNC, RX_P_RING,                /* EV_RX_SET only */
+       RX_P_SOLO_CH };                      /* EV_RX: channel b (3 x SID + voice) alone, both SIDs; again: all back */
 #define ENG_TEMPO_MIN 25
 #define ENG_TEMPO_MAX 150                  /* 200 % overloaded heavy tunes on the FM-1 (measured) */
 #define ENG_VINYL_MAX 80
@@ -67,10 +70,17 @@ enum { RX_P_KEY, RX_P_WAVE_TOGGLE, RX_P_MUTE_TOGGLE, RX_P_PW, RX_P_OCT, RX_P_FIN
 extern c64_t c64;                           /* read-only outside eng_render */
 extern uint8_t c64_mem[65536];
 extern sid_t eng_sid[C64_NSID];
-extern remix_t rx;
+#define ENG_NRX 2u                          /* remixes: SID 1, and SID 2 of a 2SID tune */
+extern remix_t rxs[ENG_NRX];                /* (ui.c calls the selected one rx) */
+extern volatile uint8_t eng_rsel;           /* the SID the knobs, keys and CCs remix: 0, or on a 2SID tune 1, or
+                                             * ENG_RSEL_BOTH: SID 1's change, then SID 2 set the same */
+#define ENG_RSEL_BOTH 2
+extern volatile uint8_t eng_sid2_off;       /* a 2SID tune lost the second core: SID 2 silent till the next load */
+/* eng_post with the SID given, not eng_rsel's (the mutes on the top row: a channel each) */
+int eng_post_sid(uint8_t sid, uint8_t type, uint8_t a, uint8_t b, uint32_t pkt);
 extern asid_t eng_asid;                     /* the ASID sink (read-only outside eng_render) */
 extern volatile uint8_t eng_output;         /* 0 emulated, 1 ASID, 2 both */
-extern uint8_t eng_regs[C64_NSID][SID_NREG];      /* what reached each chip (chip 0: rx.out) */
+extern uint8_t eng_regs[C64_NSID][SID_NREG];      /* what reached each chip (chips 0, 1: rxs[].out) */
 extern volatile uint8_t eng_playing;        /* the C64 is running */
 extern volatile uint8_t eng_loaded;         /* a tune is in the C64 */
 extern volatile uint8_t eng_ntsc;
@@ -79,12 +89,13 @@ extern volatile uint8_t eng_ntsc;
  * A new song or subsong sets them back, as OCT- and OCT+ together do */
 extern volatile uint8_t eng_tempo;          /* % */
 extern volatile int8_t eng_vinyl;           /* 0.1 % */
-/* an RSID tune (its own interrupts, often digis) plays at 100 %, no fader and no LFOs: the deck
- * knobs and the LFO page's do nothing */
-extern volatile uint8_t eng_deck_off;
+/* an RSID tune (its own interrupts, often digis) gets the deck (tempo, fader, LFOs) only while the chips run on the
+ * second core; on one core it plays at 100 %, no fader and no LFOs, and those knobs do nothing (eng_deck_locked) */
+extern volatile uint8_t eng_deck_off;      /* an RSID (no ASID, no MIDI clock) */
+int eng_deck_locked(void);                  /* its tempo, fader and LFOs ignored: an RSID on one core (eng_pipe_on off) */
 /* the speed cap, %: tempo x (1 + a raised fader) never goes past it, so the FM-1 never runs out
- * of time (measured): 150, or 100 while USB audio offers four channels (eng_usb4) or the audio streams to a
- * Bluetooth speaker (eng_bt: its encoding costs about 6 % of the budget, measured) */
+ * of time (measured): 150, or 100 while USB audio offers five channels (eng_usb4), or while the audio streams to a
+ * Bluetooth speaker on one core (eng_bt: its encoding costs about 6 % of the budget there, about 2 on two cores) */
 extern volatile uint8_t eng_usb4;
 extern volatile uint8_t eng_bt;             /* set by the platform before eng_render: the audio streams to Bluetooth */
 int eng_speed_cap(void);
@@ -103,6 +114,8 @@ extern volatile uint32_t eng_scope_n;       /* samples written, ever (eng_scope_
  * envelope in it, at the mix's level, with the mixer's DC), whenever the audio has time
  * (eng_busy) and the tune is not an RSID; 0 the voice before the filter (16-bit) */
 extern volatile uint8_t eng_scope_stems;
+extern volatile uint32_t eng_scope_len;     /* a voice's ring in eng_scope[v]: ENG_SCOPE_N, or half with a 2SID tune
+                                             * (SID 2's voice v in the second half) */
 extern sidfile_t eng_file_info;             /* the loaded file's header (after EV_LOAD) */
 extern volatile int eng_load_rc;            /* sidfile_parse's result of the last EV_LOAD */
 
@@ -119,9 +132,16 @@ extern eng_file_t eng_file;
 
 void eng_init(void);
 int eng_post(uint8_t type, uint8_t a, uint8_t b, uint32_t pkt);   /* 0 = queued, -1 = full */
+int eng_post_room(void);                    /* events eng_post can still queue */
 /* audio ISR (or the host): drain the events, render n stereo frames of 24-bit audio. Play, pause
  * and a new song fade in and out over 10 ms (no clicks); while paused the chips are not clocked */
 void eng_render(int32_t *lr, int n, uint32_t master_q12);
+/* with a second core (plat_job), before a half's eng_render calls: the chips render the half there while the C64 runs on
+ * here for the next one; the calls then mix it (n frames in all). 1: taken; 0: the calls render as before (one core:
+ * a tune that reads a chip back, ASID, USB audio's voices, paused; a load looks a second ahead for the reads).
+ * eng_pipe_on: the platform has the core */
+int eng_half(int n);
+extern volatile uint8_t eng_pipe_on;
 /* the main loop, often: the heavy part of an EV_LOAD (parsing the file, setting the C64 up) runs
  * here, outside the audio interrupt, while it renders silence */
 void eng_poll(void);
@@ -146,6 +166,7 @@ extern volatile uint16_t eng_follow_bpm_x10;
 extern volatile int32_t eng_follow_err_us;
 extern volatile uint16_t eng_follow_speed;     /* the tune's speed while following, Q12 (4096: as written) */
 int eng_asid_streaming(void);                /* ASID goes out now (a song playing, output ASID or both, not an RSID) */
+int eng_asid_tune(void);                    /* the tune loaded can go out as ASID (not an RSID, not a 2SID tune) */
 /* a tempo found before (the song's saved one): set it, then EV_LOAD a playing load with SID+CLK
  * skips the look and starts the clock from it, at its ratio and offset (the load clears valid).
  * eng_clk_get: the tempo the last look found (or was given), 0 if none */

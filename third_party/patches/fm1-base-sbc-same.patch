@@ -1,4 +1,5 @@
 diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
+index eb74e19..be4cf46 100644
 --- a/bt/br/bt_acl.c
 +++ b/bt/br/bt_acl.c
 @@ -303,6 +303,11 @@ static struct bt_sbc_ctx ba_sbc;
@@ -33,7 +34,7 @@ diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
          ba_live = 0;
  #if BA_KEEP
          ba_keep_n = 0;                             /* (the frames of a stream that stopped: not sent) */
-@@ -396,15 +405,26 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
+@@ -396,15 +405,32 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
      }
      if (!ba_live) {
          ba_qavg = (bp_mq.w - bp_mq.r) << 8;        /* (the mean from the depth now) */
@@ -44,8 +45,12 @@ diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
      }
      ba_live = 1;
      BTS(bts_max(&bts.feed, fm1_ms - bts.feed_ms); bts.feed_ms = fm1_ms);
-     ba_qavg += ((int32_t)((bp_mq.w - bp_mq.r) << 8) - (int32_t)ba_qavg) >> 9;
+-    ba_qavg += ((int32_t)((bp_mq.w - bp_mq.r) << 8) - (int32_t)ba_qavg) >> 9;
 -    if (!ba_sbc_init_done) {
++#ifndef BA_QAVG_SHIFT
++#define BA_QAVG_SHIFT 9                            /* (an app that feeds a whole half at once: the same time constant) */
++#endif
++    ba_qavg += ((int32_t)((bp_mq.w - bp_mq.r) << 8) - (int32_t)ba_qavg) >> BA_QAVG_SHIFT;
 +    if (!ba_sbc_init_done || !ble_eq(ba_sbc_conf, ba.conf, 4)) {   /* (another device's settings: a switch from one
 +                                                                  * to another need not pass a stage that is not ready) */
          uint8_t bp_max = ba.conf[3] < BA_BITPOOL ? ba.conf[3] : (uint8_t)BA_BITPOOL;   /* (the agreed range) */
@@ -56,14 +61,26 @@ diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
 +        else
 +            bt_sbc_init(&ba_sbc, 44100, bp, 1);
 +        memset(ba_pcm_acc, 0, sizeof ba_pcm_acc);  /* (one channel's: the second half zero, as sbc_pcm_zero reads it) */
++#if BA_KEEP
++        memset(ba_keep_pcm, 0, sizeof ba_keep_pcm);   /* (the kept frames' too: ba_keep_add copies the first half) */
++#endif
 +        ble_cpy(ba_sbc_conf, ba.conf, 4);
 +        ba_pcm_cnt = 0;                            /* (a frame begun for the settings before: not sent, */
 +        ba_mlen = ba_mn = 0;                       /* nor a packet's frames encoded with them) */
          ba_sbc_init_done = 1;
      }
  #if BA_KEEP
-@@ -416,8 +436,13 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
-         int32_t r = q15_pcm[2u * i + 1u];
+@@ -412,12 +438,20 @@ int bt_audio_feed(const int32_t *q15_pcm, uint32_t n)   /* 1: it streams (audio.
+         ba_keep_flush();
+ #endif
+     for (i = 0; i < n; i++) {
+-        int32_t l = q15_pcm[2u * i];
+-        int32_t r = q15_pcm[2u * i + 1u];
++#ifndef BA_IN
++#define BA_IN(x) (x)                               /* (an app's samples to Q15: SiDJ's mix is Q23) */
++#endif
++        int32_t l = BA_IN(q15_pcm[2u * i]);
++        int32_t r = BA_IN(q15_pcm[2u * i + 1u]);
          if (l < -32768) l = -32768; else if (l > 32767) l = 32767;
          if (r < -32768) r = -32768; else if (r > 32767) r = 32767;
 +#if BA_SBC_SAME                                     /* (one channel: the first half; the second stays zero) */
@@ -76,7 +93,82 @@ diff --git a/bt/br/bt_acl.c b/bt/br/bt_acl.c
          ba_pcm_cnt++;
          if (ba_pcm_cnt >= BT_SBC_SAMPLES_PER_FRAME) {
              uint8_t frame[128];
+diff --git a/bt/br/bt_keep.c b/bt/br/bt_keep.c
+index a7124ce..a38d0a2 100644
+--- a/bt/br/bt_keep.c
++++ b/bt/br/bt_keep.c
+@@ -14,7 +14,10 @@
+  * on a line of 32 bytes (BA_LINE: the alignment felucca-bsp's fm1_cpu1.h gives its mailbox, "a cache line of their
+  * own"), not bytes packed into one block. A flag has the one writer that is its core (felucca-bsp's rule, fm1_cpu1.h: a
+  * single writer for each word); turn has two by Peterson's design, busy and done have the core that holds the claim, one
+- * at a time. The lock has not run on two real cores yet.
++ * at a time. Both cores can encode in the same half (the second core's job, the first core meanwhile), so they do
++ * contend for it: the first core waits BA_LOCK_SPINS turns at most and then encodes nothing there (a second core that
++ * stopped holding the lock is given up by the app's wait for its job, which then lets the lock go: the feed's flush
++ * comes after that wait).
+  * Needs from the includer: IN_POOL, bt_sbc_encode and ba_sbc, ba_sbc_out(frame, len); BA_CORE() (0 or 1: the calling core)
+  * and BA_SYNC() (a barrier between the cores' reads and writes) where there are two cores */
+ #ifndef BA_CORE
+@@ -26,6 +29,10 @@
+ #ifndef BA_LINE
+ #define BA_LINE 32u                                 /* the data cache line, bytes (felucca-bsp fm1_cpu1.h: its mailbox words) */
+ #endif
++#ifndef BA_LOCK_SPINS
++#define BA_LOCK_SPINS 4096u                         /* the first core's wait for the lock at most, in turns (the other holds
++                                                    * it for a few instructions: far past that, it has stalled or faulted) */
++#endif
+ #ifndef BA_ENCODE
+ #define BA_ENCODE(pcm, out) bt_sbc_encode(&ba_sbc, (pcm), (out))
+ #endif
+@@ -42,14 +49,23 @@ static ba_word ba_keep_flag[2], ba_keep_turn;      /* the claim's lock: a flag a
+ static uint32_t ba_feed_enc;                       /* frames encoded here at the feed, on CPU0 after the render (not a job;
+                                                     * plat_bta_job_inline: the app's CPU TIMES) */
+ 
+-static void ba_keep_lock(uint32_t c)
++static int ba_keep_lock(uint32_t c)                 /* 1 taken; 0 given up (the first core only: the render's interrupt
++                                                    * must not wait on a second core that stopped holding it; its own flag
++                                                    * let go, as if it never asked) */
+ {
+-    uint32_t o = c ^ 1u;
++    uint32_t o = c ^ 1u, n = 0;
+     ba_keep_flag[c].v = 1u;
+     ba_keep_turn.v = o;
+     BA_SYNC();
+-    while (ba_keep_flag[o].v && ba_keep_turn.v == o)
++    while (ba_keep_flag[o].v && ba_keep_turn.v == o) {
+         BA_SYNC();
++        if (c == 0u && ++n >= BA_LOCK_SPINS) {
++            ba_keep_flag[c].v = 0u;
++            BA_SYNC();
++            return 0;
++        }
++    }
++    return 1;
+ }
+ static void ba_keep_unlock(uint32_t c)
+ {
+@@ -62,7 +78,8 @@ static int ba_keep_add(const int16_t *pcm)         /* a half's frame kept for th
+     uint32_t k;
+     if (!ba_keep_on || ba_keep_n >= BA_KEEP)
+         return 0;
+-    for (k = 0; k < 2u * BT_SBC_SAMPLES_PER_FRAME; k++)
++    for (k = 0; k < (BA_SBC_SAME ? 1u : 2u) * BT_SBC_SAMPLES_PER_FRAME; k++)   /* (one channel: its half; the other
++                                                    * stays zero from the stream's set-up) */
+         ba_keep_pcm[ba_keep_n][k] = pcm[k];
+     BA_SYNC();                                     /* (the PCM before the count that lets a job read it) */
+     ba_keep_n++;
+@@ -78,7 +95,8 @@ static int ba_keep_one(void)                       /* the next kept frame encode
+                                                     * none is left or one is in flight (nothing done) */
+ {
+     uint32_t c = BA_CORE() & 1u, k = 0, d;
+-    ba_keep_lock(c);
++    if (!ba_keep_lock(c))
++        return 0;
+     d = ba_keep_done.v;
+     if (!ba_keep_busy.v && d < ba_keep_cnt(ba_keep_n)) {   /* (the index bound: d < BA_KEEP) */
+         ba_keep_busy.v = 1u;
 diff --git a/bt/br/bt_sbc.c b/bt/br/bt_sbc.c
+index 44ec9b5..b94d258 100644
 --- a/bt/br/bt_sbc.c
 +++ b/bt/br/bt_sbc.c
 @@ -15,11 +15,70 @@
@@ -187,6 +279,7 @@ diff --git a/bt/br/bt_sbc.c b/bt/br/bt_sbc.c
  {
      SBC_ENC_PARAMS *p = &ctx->p;
 diff --git a/bt/br/bt_sbc.h b/bt/br/bt_sbc.h
+index 4a9f204..3da904d 100644
 --- a/bt/br/bt_sbc.h
 +++ b/bt/br/bt_sbc.h
 @@ -20,7 +20,12 @@ struct bt_sbc_ctx {
@@ -204,6 +297,7 @@ diff --git a/bt/br/bt_sbc.h b/bt/br/bt_sbc.h
  /* a frame's length for this bitpool (44.1 / 48 kHz, 16 blocks, 8 subbands) */
  uint32_t bt_sbc_frame_len(uint8_t bitpool, uint8_t joint_stereo);
 diff --git a/bt/br/sbc/sbc_encoder.c b/bt/br/sbc/sbc_encoder.c
+index 36fb5a7..2c64db3 100644
 --- a/bt/br/sbc/sbc_encoder.c
 +++ b/bt/br/sbc/sbc_encoder.c
 @@ -59,6 +59,14 @@ uint32_t SBC_Encode(SBC_ENC_PARAMS* pstrEncParams, int16_t* input, uint8_t* outp

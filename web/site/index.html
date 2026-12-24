@@ -81,9 +81,14 @@ section { padding: 72px 0; }
 section.alt { background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .015) 20%, rgba(255, 255, 255, .015) 80%, transparent); }
 
 /* gallery */
-.gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 28px; }
-@media (max-width: 900px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .gallery { grid-template-columns: 1fr; } }
+.gallery { display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px; margin-top: 28px; }
+.gallery figure { grid-column: span 2; }
+.gallery figure:nth-child(4) { grid-column: 2 / span 2; }
+@media (max-width: 900px) { .gallery { grid-template-columns: repeat(2, 1fr); }
+  .gallery figure, .gallery figure:nth-child(4) { grid-column: auto; }
+  .gallery figure:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 11px); } }
+@media (max-width: 480px) { .gallery { grid-template-columns: 1fr; }
+  .gallery figure:last-child:nth-child(odd) { width: auto; justify-self: stretch; } }
 .gallery figure { margin: 0; }
 .gallery .screen { padding: 9px; border-radius: 16px; }
 .gallery figcaption { margin-top: 12px; font-size: .92rem; color: var(--muted); }
@@ -203,6 +208,8 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
         <figcaption><b>SID + ASID</b>Wizball on the emulation and a real SID chip at the same time, the chip reached over MIDI.</figcaption></figure>
       <figure><div class="screen"><img src="img/transpose.png" alt="The Last Ninja five semitones down" loading="lazy" width="240" height="240"></div>
         <figcaption><b>Transpose</b>The Last Ninja, played five semitones lower from the keys, still in time. The gold TRN by voice 1 marks it.</figcaption></figure>
+      <figure><div class="screen"><img src="img/twosid.png" alt="Double, a 2SID tune: six voices on two SIDs, voice 1 an octave up on both" loading="lazy" width="240" height="240"></div>
+        <figcaption><b>2SID</b>Double, six voices on two SIDs, each SID with its own remix. EDIT picks SID 1, SID 2 or both: here voice 1 is an octave up on both.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -213,7 +220,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
     <h2>Made for playing live</h2>
     <div class="features">
       <div class="feature" style="--c:var(--g)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12V6h3l5-4v14l-5-4H2z"/><path d="M13 6.5a3.5 3.5 0 010 5"/></svg></div>
-        <h3>The whole of HVSC</h3><p>Tens of thousands of tunes: game classics, demo bangers, today's compo winners. Each plays on the 6581 or 8580 it was written for and stops where HVSC says it ends.</p></div>
+        <h3>The whole of HVSC</h3><p>Tens of thousands of tunes: game classics, demo bangers, today's compo winners. Each plays on the 6581 or 8580 it was written for, two of them for a 2SID tune, and stops where HVSC says it ends.</p></div>
       <div class="feature" style="--c:var(--r)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15V9M9 15V3M15 15v-5"/><circle cx="3" cy="7" r="1.6"/><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="8" r="1.6"/></svg></div>
         <h3>Remix every voice</h3><p>Hold a key on the FM-1 or a MIDI keyboard and the voice follows, in time. Mute, solo, swap waveforms, bend envelopes and pulse width, push the cutoff up to 16×, give each voice its own LFO, and ride the tempo and a vinyl fader, from the panel or a controller's CCs. Two buttons put it all back.</p></div>
       <div class="feature" style="--c:var(--b)"><div class="ic"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="12" height="10" rx="1.5"/><path d="M6 1v3M9 1v3M12 1v3M6 14v3M9 14v3M12 14v3"/></svg></div>
@@ -238,7 +245,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
       <div class="feature" style="--c:var(--b)"><h3>No aliasing</h3><p>Pulse, sawtooth and the combined waveforms are averaged over every cycle of
         each sample instead of picked once a sample: narrow pulses stay steady and edges stay clean.</p></div>
       <div class="feature" style="--c:var(--w)"><h3>Measured, not guessed</h3><p>The SID writes match libsidplayfp's own C64 at a median of
-        99.99 % (PSID) and 99.92 % (RSID) over random HVSC tunes. The audio load is measured on the FM-1 with the heaviest tunes found, and SiDJ's limits keep them in time; only on a Bluetooth speaker may the very heaviest break up when remixed.
+        99.99 % (PSID) and 99.92 % (RSID) over random HVSC tunes. The FM-1's second core renders the SID chips while the first runs the C64, so the heaviest tunes found stay in time, remixed at 150 % and streaming to a speaker. SiDJ's full test measures the load on the FM-1 and holds it to a baseline.
         <a href="https://github.com/thomasj/fm1-sidj#verification">The details</a>.</p></div>
     </div>
   </div>
@@ -385,13 +392,15 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
             <div class="cheat"><span class="keys"><kbd>HOME</kbd></span><span>voice 1</span></div>
             <div class="cheat"><span class="keys"><kbd>SAVE</kbd></span><span>voice 2</span></div>
             <div class="cheat"><span class="keys"><kbd>ARP</kbd></span><span>voice 3</span></div>
+            <div class="cheat"><span class="keys"><kbd>EDIT</kbd></span><span>a 2SID tune: remix SID 1, SID 2 or both, each SID with its own remix</span></div>
+            <div class="cheat"><span class="keys"><kbd>GLO</kbd><i>&amp;</i><kbd>EDIT</kbd></span><span>the top row as mutes, one a channel (<kbd>REC</kbd> held: that channel alone); again: back</span></div>
             <div class="cheat"><span class="keys"><em>the keys</em></span><span>play the selected voice</span></div>
             <div class="cheat"><span class="keys"><kbd>OCT−</kbd></span><span>the keys an octave down, three at most</span></div>
             <div class="cheat"><span class="keys"><kbd>OCT+</kbd></span><span>the keys an octave up, three at most</span></div>
             <div class="cheat"><span class="keys"><kbd>FX</kbd><i>&amp;</i><kbd>OCT−</kbd></span><span>the keys transpose the tune</span></div>
             <div class="cheat"><span class="keys"><kbd>FX</kbd><i>&amp;</i><kbd>OCT+</kbd></span><span>the keys set the pitch</span></div>
             <div class="cheat"><span class="keys"><em>MIDI keyboard</em></span><span>plays as the keys, over USB or MIDI IN: channels 1–3 a voice each, others the selected one</span></div>
-            <div class="cheat"><span class="keys"><em>MIDI CCs</em></span><span>the whole remix from a controller: CC 70, 72, 73 and 75–88 a voice (by channel, as the keys), 71, 74 and 102–108 the filter and the deck (the table is in <a href="https://github.com/thomasj/fm1-sidj/blob/main/docs/midi.md">SiDJ over MIDI</a>)</span></div>
+            <div class="cheat"><span class="keys"><em>MIDI CCs</em></span><span>the whole remix from a controller: CC 70, 72, 73 and 75–88 a voice (by channel, as the keys), 71, 74 and 102–108 the filter and the deck, 109 the SID of a 2SID tune (the table is in <a href="https://github.com/thomasj/fm1-sidj/blob/main/docs/midi.md">SiDJ over MIDI</a>)</span></div>
             <div class="cheat"><span class="keys"><kbd>REC</kbd></span><span>mute or unmute the voice</span></div>
             <div class="cheat"><span class="keys"><em>voice</em><i>&amp;</i><kbd>REC</kbd></span><span>solo the voice</span></div>
           </div>
@@ -527,7 +536,7 @@ footer .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; }
 <script type="module">
 import { productOf, logicalImage, validateStockPackage, STOCK } from "./fm1pkg.js";
 import { Updater } from "./fm1ota.js";
-import { findFM1, midiInputs, parseSonglengths, md5, hex, sidInfo, fmtLen, FILE_MAX, openHvsc, openHvscOnline, searchHvsc, prettyPath,
+import { findFM1, midiInputs, parseSonglengths, md5, hex, sidInfo, sidRefused, fmtLen, FILE_MAX, openHvsc, openHvscOnline, searchHvsc, prettyPath,
          rememberFolder, recallFolder, folderAccess, starterTunes, addMissing, songKey, setlistZip, readSetlist,
          keepCopy, recallCopy } from "./fm1songs.js";
 
@@ -795,8 +804,8 @@ async function addFiles(items, near = null) {                 // [{name, bytes, 
     const have = new Set(shown.map(songKey));                 // songs the FM-1 has (or this batch added): not added twice
     for (const it of items) {
       const info = sidInfo(it.bytes);
-      if (!info || it.bytes.length > FILE_MAX || info.sids > 1) {
-        failed.push(`${it.name} (${!info ? "not a .sid file" : info.sids > 1 ? `${info.sids}SID: SiDJ plays one-SID tunes` : "too big"})`); continue;
+      if (!info || it.bytes.length > FILE_MAX || sidRefused(info)) {
+        failed.push(`${it.name} (${!info ? "not a .sid file" : sidRefused(info) || "too big"})`); continue;
       }
       const key = songKey({ ...info, size: it.bytes.length });
       if (have.has(key)) { had.push(info.name || it.name); continue; }

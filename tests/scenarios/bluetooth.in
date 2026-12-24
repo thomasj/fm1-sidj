@@ -46,17 +46,19 @@ said STREAMING
 # a knob turned here does nothing, and is not kept for the screen after it
 turn K1 5
 wait 300
-# while it streams: the tempo held to 100 %
+# while it streams: the tempo held to 100 % (one core, and a tune's first second on two; then free)
 tap GLO
 wait 300
 expect btscreen 0
 tap PLAY
 wait 500
 expect playing 1
+two: wait 1000
 tap GLO
 turn K1 10
 wait 300
-expect tempo 100
+one: expect tempo 100
+two: expect tempo 110
 tap SEQ
 wait 300
 tap GLO

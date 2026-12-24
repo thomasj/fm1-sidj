@@ -33,6 +33,10 @@ RSID	R sid
 PSID	P sid
 2SID	2 sid
 3SID	3 sid
+SID1	sid 1
+SID2	sid 2
+SID 1+2	sid 1 and 2
+SIDS	sids
 SID	sid
 USB-MIDI	U S B midi
 SUBSONG	subsong

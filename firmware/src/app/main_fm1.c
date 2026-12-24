@@ -5,7 +5,7 @@
 /* SiDJ on the FM-1: boot (WDT first, boot-loop guard, guards), LCD, input (TIMER5 10 kHz),
  * audio (ALNK0), USB; then the main loop: UI at ~60 frames/s, input polled in between. */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
-extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
+extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[], _spare_start[], _spare_end[];
 
 /* --------------------------------------------------------------- audio --- */
 #define HALF_WORDS (HALF_FRAMES * 2u)
@@ -66,8 +66,71 @@ static void rt_service(void)                /* TIMER5: the bytes due */
     }
 }
 
+static uint32_t prof_t[4], prof_n;          /* render_block's parts, ticks summed over prof_n halves: the SID render,
+                                             * MASTER (and the second core's wait), the Bluetooth feed, the jack cleared */
+void plat_prof(uint32_t out[5])             /* (songs.c's stats) -> the sums and the count; a new window */
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++) { out[i] = prof_t[i]; prof_t[i] = 0; }
+    out[4] = prof_n;
+    prof_n = 0;
+}
+
+#if FM1_CPU1
+static void (*job_fn)(uint32_t);
+static uint8_t job_bt, job_c1;
+static uint32_t job_t0;                     /* the job's start: busy for FM1_CPU1_TIMEOUT_US at most (a stalled core) */
+static struct { volatile uint32_t v; } __attribute__((aligned(32))) job_end;   /* (the second core's: when the job ended,
+                                             * a word alone on a cache line, as fm1_cpu1.h's mailbox) */
+static uint32_t job_max;                    /* the longest job since the stats last asked, in ticks */
+static void job_both(uint32_t arg)          /* (on the second core) the engine's job, then the stream's frames */
+{
+    job_fn(arg);
+    if (job_bt)
+        sidj_bt_job(0);
+    job_end.v = fm1_ticks();
+}
+int plat_job(void (*fn)(uint32_t))          /* (render_block's interrupts off) */
+{
+    if (!fm1_cpu1_on)
+        return 0;
+    job_fn = fn;
+    job_bt = (uint8_t)(eng_bt && sidj_bt_jobs());
+    job_t0 = fm1_ticks();
+    job_c1 = (uint8_t)fm1_cpu1_job(job_both, 0);
+    if (job_c1 && job_bt)
+        sidj_bt_job(0);                     /* the frames here meanwhile (the C64 runs lighter than the chips as a
+                                             * rule); the second core takes any left after its chips */
+    return job_c1;
+}
+int plat_job_wait(void)                     /* (a failure: one core from here on, fm1_cpu1.h FM1_CPU1_FALLBACK) */
+{
+    int r = 0;
+    if (job_c1) {
+        r = fm1_cpu1_job_wait();
+        if (!r && job_end.v - job_t0 > job_max && job_end.v - job_t0 < 0x80000000u)
+            job_max = job_end.v - job_t0;
+    }
+    job_c1 = 0;
+    if (r)
+        eng_pipe_on = 0;                    /* (one core from here: the RSID deck and the streaming cap as on one) */
+    return r;
+}
+uint32_t sidj_job_max_us(void) { uint32_t m = job_max / FM1_TICKS_PER_US; job_max = 0; return m; }   /* (the stats) */
+int plat_job_busy(void)                     /* (0 after a misread, a fault or the time out: the wait sees it and, for a
+                                             * core stalled, gives it up after its own time out) */
+{
+    return job_c1 && fm1_cpu1_busy() && (uint32_t)(fm1_ticks() - job_t0) < FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US;
+}
+#else
+int plat_job(void (*fn)(uint32_t)) { (void)fn; return 0; }
+int plat_job_busy(void) { return 0; }
+int plat_job_wait(void) { return 0; }
+#endif
+
 static void render_block(int32_t *o)        /* ALNK0: one half, measured */
 {
+    uint32_t tp[4];
     uint32_t t0 = fm1_ticks(), us, budget = HALF_FRAMES * 1000000u / ENG_RATE, i, b, short_half = 0;
     rt_t0 = t0;
     int32_t m = (int32_t)master_q12;
@@ -79,10 +142,18 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
     /* the voices only while the computer records four channels: not for an RSID (its own
      * interrupts, often samples: too heavy, as for ASID and GLO), and not right after a half
      * near the budget's end (the stems sit out a half; the mix and the jack never drop) */
-    eng_stem_out = uac_stems() && !eng_deck_off && last_q8 < LOAD_STEMS_MAX ? stem_buf : 0;
+    eng_stem_out = uac_stems() && !eng_deck_off && c64.nsid < 2 && last_q8 < LOAD_STEMS_MAX ? stem_buf : 0;
 #endif
     if (eng_bt && (bt_rate_acc += HALF_FRAMES) >= BT_RATE_IN)
         bt_rate_acc -= BT_RATE_IN, short_half = 1;
+#if FM1_CPU1
+    /* the chips render the half on the second core while this one runs the C64 on for the next (eng_half, which
+     * waits for it: the calls below mix it). Streaming: the last half's SBC frames encoded there too, after the chips
+     * (or alone when the engine renders on one core; sent by the feed below, one half later than inline). Not taken
+     * (no core, nothing kept): the feed encodes them, as before */
+    rt_block = 0;                           /* (the events eng_half takes: their MIDI bytes at the half's start) */
+    int c1 = !eng_half((int)(HALF_FRAMES - short_half)) && eng_bt && sidj_bt_jobs() && fm1_cpu1_job(sidj_bt_job, 0);
+#endif
     for (b = 0; b < HALF_FRAMES; b += REND_FRAMES) {
         int32_t *ob = o + 2u * b;
         uint32_t n = REND_FRAMES - (b + REND_FRAMES == HALF_FRAMES ? short_half : 0u);
@@ -96,12 +167,26 @@ static void render_block(int32_t *o)        /* ALNK0: one half, measured */
         uac_tap(ob, 0, REND_FRAMES);
 #endif
     }
+    tp[0] = fm1_ticks();
     for (i = 0; i < HALF_WORDS; i++)        /* the jack: MASTER, as eng_render applied it before */
         o[i] = ((o[i] >> 5) * m) >> 8;
+#if FM1_CPU1
+    if (c1)
+        (void)fm1_cpu1_job_wait();          /* (long done: a few frames against a SID's half; then paused till the next job) */
+    if (!fm1_cpu1_on && ba_keep_on)
+        sidj_bt_jobs_lost();
+    if (!fm1_cpu1_on)
+        eng_pipe_on = 0;                /* given up (a misread, a fault, late): one core from here on */
+#endif
+    tp[1] = fm1_ticks();
     eng_bt = (uint8_t)sidj_bt_feed(o, HALF_FRAMES - short_half);   /* (streaming: the speed cap 100 % and the
                                                                      * stream's rate from the next render) */
+    tp[2] = fm1_ticks();
     if (eng_bt)
         memset(o, 0, HALF_WORDS * sizeof *o);
+    tp[3] = fm1_ticks();
+    prof_t[0] += tp[0] - t0; prof_t[1] += tp[1] - tp[0]; prof_t[2] += tp[2] - tp[1]; prof_t[3] += tp[3] - tp[2];
+    prof_n++;
     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     {
         uint32_t q = (us * 256u) / budget;
@@ -137,14 +222,19 @@ void fm1_alnk0_irq(void)                    /* via isr_alnk0 (hal/fm1_isr.S) */
         }
     }
 }
-extern void isr_alnk0(void);
+#if FM1_CPU1
+#define SIDJ_ISR(f) f##_ram                 /* the entries in RAM while the second core runs (hal/fm1_isr.S) */
+#else
+#define SIDJ_ISR(f) f
+#endif
+extern void isr_alnk0(void), isr_alnk0_ram(void);
 
 static void audio_init(void)
 {
     uint32_t i;
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
-    fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+    fm1_audio_init(abuf, HALF_WORDS, SIDJ_ISR(isr_alnk0), 3);
 }
 
 static void audio_silence(void)             /* IRQs off (flash erase): the DMA would loop stale audio */
@@ -196,7 +286,7 @@ void fm1_timer5_irq(void)
         }
     }
 }
-extern void isr_timer5(void);
+extern void isr_timer5(void), isr_timer5_ram(void);
 
 /* ------------------------------------------------------------- boot --- */
 #define BOOTGUARD_MAGIC 0x42475244u
@@ -305,12 +395,23 @@ static void fm1_main(void)
     uint32_t last_frame = 0;
     {
         uint32_t f = irq_save();
+#ifndef SIDJ_STOCK_SUPPLY
+#define SIDJ_STOCK_SUPPLY FM1_CPU1          /* (with the second core: the stock supply start-up, fm1_sys.h) */
+#endif
+#if SIDJ_STOCK_SUPPLY
+        supply_mode = (uint8_t)(1u | fm1_supply_stock() << 2);
+#else
         fm1_vdc14_raise(7);                 /* M-VAVE's own supplies before anything loads them: */
         fm1_sysvdd_raise(15);               /* 1.60 V, then 1.38 V (fm1_sys.h, from X0X) */
+#endif
+        supply_mode |= (uint8_t)(fm1_supply_on_dcdc() << 1);
         supply_vdc14 = (uint8_t)fm1_vdc14();
         supply_sysvdd = (uint8_t)fm1_sysvdd();
         flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());  /* a known 1 MiB part (fm1_flash.h), else RAM only */
-        if (flash_ok && fm1_clock_v16()) {  /* M-VAVE's V16 boot loader: 320 MHz; to 360 as V15's (fm1_sys.h) */
+#ifndef SIDJ_KEEP320
+#define SIDJ_KEEP320 0                      /* (a test: V16's 320 MHz kept) */
+#endif
+        if (flash_ok && !SIDJ_KEEP320 && fm1_clock_v16()) {  /* M-VAVE's V16 boot loader: 320 MHz; to 360 as V15's (fm1_sys.h) */
             fm1_pll2_540();
             FL_FAR(fl_clock_v15_ram)();
             supply_clock = 1;
@@ -359,6 +460,24 @@ static void fm1_main(void)
 #endif
     if (flash_ok)
         songs_scan();                       /* the index of the song pool (songs.c) */
+#if FM1_CPU1
+    /* the second core: at power-on, before the audio and the timers (the start that works, felucca-bsp fm1_cpu1.h),
+     * not after a start that failed (one core then, as safe mode is), and not in safe mode (safe_main above) */
+    {
+        static const char id[] = SIDJ_VERSION " " __DATE__ " " __TIME__;
+        uint32_t h = 2166136261u, k, f;
+        for (k = 0; id[k]; k++)
+            h = (h ^ (uint8_t)id[k]) * 16777619u;
+        fm1_cpu1_bar_build(h);              /* (a bar an earlier build set is lifted) */
+        if (!bootguard.failed) {
+            f = irq_save();
+            sidj_bt_jobs_on(fm1_cpu1_start_vec() == 0);
+            eng_pipe_on = (uint8_t)fm1_cpu1_on; /* (the engine's chips there: eng_half) */
+            fm1_cpu1_pause();               /* (paused till a job: fm1_cpu1.h) */
+            irq_restore(f);
+        }
+    }
+#endif
     audio_init();
     usb_start();
 #if SIDJ_TRS
@@ -366,7 +485,7 @@ static void fm1_main(void)
 #endif
     /* above ALNK0 (3): the key / encoder / LED matrix is scanned one column per tick and must
      * keep its rhythm through a long render */
-    fm1_timer5_start(isr_timer5, 4);
+    fm1_timer5_start(SIDJ_ISR(isr_timer5), 4);
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(30);
@@ -449,6 +568,7 @@ static void fm1_main(void)
 void fm1_cstart(void)
 {
     uint32_t *s, *d, p3, src, wdt;
+    fm1_cpu1_stop();                        /* a second core a reset left running would read the RAM being set up */
     fm1_time_init();
     fm1_reset_reason();
     p3 = fm1_boot.p3_rst;
@@ -477,6 +597,8 @@ void fm1_cstart(void)
     for (d = _bss_start; d < _bss_end; d++)
         *d = 0;
     for (d = _pool_start; d < _pool_end; d++)
+        *d = 0;
+    for (d = _spare_start; d < _spare_end; d++)
         *d = 0;
     for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
         *d = *s;

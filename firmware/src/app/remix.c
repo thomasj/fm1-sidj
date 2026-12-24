@@ -216,7 +216,7 @@ static int emit_pair(remix_t *rx, uint8_t lo, rx_out_t *o, int written)
     return n + emit(rx, (uint8_t)(lo + 1), o + n, written == lo + 1);
 }
 
-int remix_write(remix_t *rx, uint8_t reg, uint8_t val, rx_out_t *o)
+__attribute__((aligned(16))) int remix_write(remix_t *rx, uint8_t reg, uint8_t val, rx_out_t *o)
 {
     int n;
     if (reg >= SID_NWRITE) return 0;
@@ -257,7 +257,7 @@ static int lfo_wave(rx_voice_t *x, uint32_t *seed, int wrapped)   /* -32767 .. 3
     }
 }
 
-int remix_lfo_tick(remix_t *rx, uint32_t n, rx_out_t *o, int max)
+__attribute__((aligned(16))) int remix_lfo_tick(remix_t *rx, uint32_t n, rx_out_t *o, int max)
 {
     int v, m = 0, cut = 0, moved_cut = 0, moved = 0;
     for (v = 0; v < RX_NV; v++) {

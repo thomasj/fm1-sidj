@@ -7,7 +7,7 @@
 //   node tests/site_test.mjs SID_FILE SID_FILE2 [HVSC_DIR]
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { Songs, parseSonglengths, md5, hex, crc16, crc32, sidInfo, addMissing, songKey, setlistZip, readSetlist, readZip } from "../web/site/fm1songs.js";
+import { Songs, parseSonglengths, md5, hex, crc16, crc32, sidInfo, sidRefused, addMissing, songKey, setlistZip, readSetlist, readZip } from "../web/site/fm1songs.js";
 
 let fails = 0;
 const check = (ok, what) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails++; };
@@ -73,21 +73,28 @@ check(after.count === 1 && after.used < usedBefore && (await songs.entry(0)).nam
 let refused = false;
 try { await songs.put(new Uint8Array(200), []); } catch { refused = true; }
 check(refused, "put: not a .sid file is refused before sending");
-// a 2SID tune: refused before sending, and by the device itself when a sender does not check
+// a 2SID PSID is taken; a 2SID RSID and a 3SID tune are refused before sending, and by the device itself when a
+// sender does not check
 const two = Uint8Array.from(bytes1);
 two[5] = 3; two[0x7A] = 0x50;                           // version 3, a second SID at $D500
-check(sidInfo(two).sids === 2, "sidInfo: a version 3 header with $D500 is a 2SID tune");
-refused = false;
-try { await songs.put(two, []); } catch (e) { refused = /2SID/.test(e.message); }
-check(refused, "put: a 2SID tune is refused before sending");
-{
+check(sidInfo(two).sids === 2 && sidRefused(sidInfo(two)) === null, "sidInfo: a version 3 PSID with $D500 is a 2SID tune, taken");
+const three = Uint8Array.from(two);
+three[5] = 4; three[0x7B] = 0x60;                       // version 4, a third SID at $D600
+const tworsid = Uint8Array.from(two);
+tworsid.set([0x52, 0x53, 0x49, 0x44], 0);                // "RSID", no play address (as the player's parser wants)
+tworsid[0x0C] = tworsid[0x0D] = 0;
+check(sidInfo(three).sids === 3 && sidInfo(tworsid).rsid, "sidInfo: a 3SID tune, a 2SID RSID");
+for (const [bad, what] of [[three, "3SID"], [tworsid, "2SID RSID"]]) {
+  refused = false;
+  try { await songs.put(bad, []); } catch (e) { refused = new RegExp(what).test(e.message); }
+  check(refused, `put: a ${what} tune is refused before sending`);
   const before = (await songs.info()).count;
-  const hdr = [two.length & 0xFF, (two.length >> 8) & 0xFF, 0, 0, 0, ...md5(two)];
+  const hdr = [bad.length & 0xFF, (bad.length >> 8) & 0xFF, 0, 0, 0, ...md5(bad)];
   await songs.ask(4 - 1, hdr);                                                  // PUT_BEGIN
-  for (let off = 0; off < two.length; off += 256)
-    await songs.ask(4, [off & 0xFF, off >> 8, 0, ...two.subarray(off, off + 256)]);   // PUT_DATA
-  const c = crc16(two), st = (await songs.ask(5, [c & 0xFF, c >> 8]))[0];      // PUT_END
-  check(st === 7 && (await songs.info()).count === before, `the device refuses a 2SID tune itself (status ${st}), the store unchanged`);
+  for (let off = 0; off < bad.length; off += 256)
+    await songs.ask(4, [off & 0xFF, off >> 8, 0, ...bad.subarray(off, off + 256)]);   // PUT_DATA
+  const c = crc16(bad), st = (await songs.ask(5, [c & 0xFF, c >> 8]))[0];      // PUT_END
+  check(st === 7 && (await songs.info()).count === before, `the device refuses a ${what} tune itself (status ${st}), the store unchanged`);
 }
 await songs.wipe();
 check((await songs.info()).count === 0, "wipe: the store is empty");

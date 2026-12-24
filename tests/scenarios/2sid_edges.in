@@ -1,0 +1,204 @@
+# the 2SID edges (the list by composer: Double, Commando, Dense, Late Read): a remix changed while paused reaches the
+# chips at PLAY (the latest of each register, however many changes); the scopes' ring stays in step as it changes
+# length between one SID and two; ASID output goes out from this core only, and a 2SID tune (which sends none) stops
+# the receiver, shows no ASID tag and says so; a 2SID tune that first reads a SID back late (@SID7@, made up: 3 s in)
+# has SID 2 fall silent rather than both chips on one core
+pipe 1
+sid @SID1@ 3000
+sid @SID3@ 3000
+sid @SID7@ 3000
+sid @SID8@ 3000
+tap PLAY
+wait 1000
+expect playing 1
+expect scopeseam 1
+# paused: 80 pulse width changes on voice 1 (160 writes, past the 128 kept), the last 4095
+tap PLAY
+wait 100
+expect playing 0
+midi B0 46 01
+midi B0 46 26
+midi B0 46 4B
+midi B0 46 70
+midi B0 46 17
+midi B0 46 3C
+midi B0 46 61
+midi B0 46 08
+midi B0 46 2D
+midi B0 46 52
+midi B0 46 77
+midi B0 46 1E
+midi B0 46 43
+midi B0 46 68
+midi B0 46 0F
+midi B0 46 34
+midi B0 46 59
+midi B0 46 7E
+midi B0 46 25
+midi B0 46 4A
+midi B0 46 6F
+midi B0 46 16
+midi B0 46 3B
+midi B0 46 60
+midi B0 46 07
+midi B0 46 2C
+midi B0 46 51
+midi B0 46 76
+midi B0 46 1D
+midi B0 46 42
+midi B0 46 67
+midi B0 46 0E
+midi B0 46 33
+midi B0 46 58
+midi B0 46 7D
+midi B0 46 24
+midi B0 46 49
+midi B0 46 6E
+midi B0 46 15
+midi B0 46 3A
+midi B0 46 5F
+midi B0 46 06
+midi B0 46 2B
+midi B0 46 50
+midi B0 46 75
+midi B0 46 1C
+midi B0 46 41
+midi B0 46 66
+midi B0 46 0D
+midi B0 46 32
+midi B0 46 57
+midi B0 46 7C
+midi B0 46 23
+midi B0 46 48
+midi B0 46 6D
+midi B0 46 14
+midi B0 46 39
+midi B0 46 5E
+midi B0 46 05
+midi B0 46 2A
+midi B0 46 4F
+midi B0 46 74
+midi B0 46 1B
+midi B0 46 40
+midi B0 46 65
+midi B0 46 0C
+midi B0 46 31
+midi B0 46 56
+midi B0 46 7B
+midi B0 46 22
+midi B0 46 47
+midi B0 46 6C
+midi B0 46 13
+midi B0 46 38
+midi B0 46 5D
+midi B0 46 04
+midi B0 46 29
+midi B0 46 4E
+midi B0 46 73
+midi B0 46 7F
+wait 50
+expect pwval0 4095
+tap PLAY
+wait 20
+expect playing 1
+expect chip0x02 255
+expect chip0x03 15
+# ASID output turned on and off while a tune writes without end plays (@SID8@, made up; in the list, where K2
+# picks the output): never sent from the second core's side
+tap SEQ
+wait 200
+expect mode 0
+turn SELECT 1
+wait 200
+tap PLAY
+wait 500
+tap SEQ
+wait 200
+turn K2 1
+wait 23
+turn K2 -1
+wait 31
+turn K2 1
+wait 30
+turn K2 -1
+wait 42
+turn K2 1
+wait 37
+turn K2 -1
+wait 53
+turn K2 1
+wait 44
+turn K2 -1
+wait 64
+turn K2 1
+wait 51
+turn K2 -1
+wait 75
+turn K2 1
+wait 58
+turn K2 -1
+wait 86
+turn K2 1
+wait 65
+turn K2 -1
+wait 97
+turn K2 1
+wait 72
+turn K2 -1
+wait 108
+turn K2 1
+wait 79
+turn K2 -1
+wait 119
+turn K2 1
+wait 86
+turn K2 -1
+wait 130
+turn K2 1
+wait 500
+expect output 1
+expect asid_starts >0
+expect midi_in_job 0
+expect asidtag 1
+expect asid_starts 11
+expect asid_stops 10
+# a 2SID tune with ASID output: a stop, no start,
+# no tag, and the message
+turn SELECT -2
+wait 300
+tap PLAY
+wait 1500
+expect nsid 2
+expect playing 1
+expect asidtag 0
+expect msg_noasid2 1
+expect asid_starts 11
+expect asid_stops 11
+expect scopeseam 1
+expect midi_in_job 0
+shot 2sid_noasid.png
+# back to one SID: the ring in step again, ASID from a clean start
+tap SEQ
+wait 200
+turn SELECT 1
+wait 300
+tap PLAY
+wait 1500
+expect nsid 1
+expect scopeseam 1
+expect asidtag 1
+# the late read (two on from Commando, last in the list): ASID off, SID 2 plays, then falls silent 3 s in; SID 1 plays on
+tap SEQ
+wait 200
+turn K2 -1
+expect output 0
+turn SELECT 2
+wait 200
+tap PLAY
+wait 1500
+expect nsid 2
+expect loadrc 0
+expect sid2off 0
+wait 3000
+expect sid2off 1
+expect playing 1

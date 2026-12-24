@@ -1,0 +1,123 @@
+# a 2SID PSID (@SID3@) plays on two cores, the two SIDs mixed (mono, as ever); EDIT picks the SID the remix acts on
+# (each its own: SID 1, SID 2, then both); with no second core it is refused, and when the second core goes mid-song
+# SID 2 falls silent
+pipe 1
+sid @SID3@ 3000
+sid @SID1@ 3000
+wait 4500
+shot 2sid_list.png
+tap PLAY
+wait 1500
+expect loaded 1
+expect playing 1
+expect nsid 2
+expect rsel 0
+expect loadrc 0
+expect sid2off 0
+peakreset
+wait 1000
+expect peak_db_min -30
+shot 2sid.png
+# EDIT: SID 2; REC mutes the selected voice there, not on SID 1
+tap EDIT
+wait 100
+expect rsel 1
+tap REC
+wait 100
+expect sid2.mute0 1
+expect sid1.mute0 0
+tap SAVE
+tap REC
+tap ARP
+tap REC
+wait 200
+expect sid2.mute1 1
+expect sid2.mute2 1
+# SID 2 all muted: SID 1 still playing, on both sides (the mix)
+peakreset
+wait 1000
+expect peak_db_min -30
+expect peakl_db_min -30
+expect peakr_db_min -30
+shot 2sid_sid2.png
+# EDIT again: SID 1 + 2, then SID 1, unmuted; muted too, silence
+tap EDIT
+wait 100
+expect rsel 2
+tap EDIT
+wait 100
+expect rsel 0
+expect sid1.mute0 0
+tap HOME
+tap REC
+tap SAVE
+tap REC
+tap ARP
+tap REC
+wait 300
+peakreset
+wait 500
+expect peak_db_max -40
+# SID 2 back alone: it plays
+tap EDIT
+tap HOME
+tap REC
+tap SAVE
+tap REC
+tap ARP
+tap REC
+wait 300
+peakreset
+wait 1000
+expect peak_db_min -30
+# SID 1 back
+tap EDIT
+tap EDIT
+tap HOME
+tap REC
+tap SAVE
+tap REC
+tap ARP
+tap REC
+wait 100
+expect sid1.mute2 0
+# the second core gone: SID 2 silent, SID 1 plays on
+tap EDIT
+wait 100
+expect rsel 1
+expect sid2.mute0 0
+# CC 109 picks the SID as EDIT does: a mute (CC 82) before it goes to the SID selected then, one after it to the other
+midi B1 52 7F
+midi B0 6D 00
+midi B2 52 7F
+wait 100
+expect rsel 0
+expect sid2.mute1 1
+expect sid1.mute2 1
+expect sid1.mute1 0
+expect sid2.mute2 0
+midi B0 6D 40
+midi B1 52 00
+wait 100
+expect rsel 1
+expect sid2.mute1 0
+pipe 0
+wait 500
+expect sid2off 1
+expect playing 1
+peakreset
+wait 1000
+expect peak_db_min -30
+# loaded again with no second core: refused, the one-SID tune after it stays
+turn SELECT 1
+wait 500
+tap PLAY
+wait 1000
+expect cur 1
+expect nsid 1
+expect playing 1
+turn SELECT -1
+wait 1000
+expect cur 1
+expect nsid 1
+expect playing 1

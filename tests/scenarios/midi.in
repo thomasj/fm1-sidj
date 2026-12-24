@@ -25,7 +25,8 @@ expect freq0 14982
 midi 80 51 40
 wait 100
 expect keyon0 1
-expect freq0 7491
+expect keyfreq0 7491
+# (the key's: on two cores the tune can be on a frame of pure noise here, which keeps its own pitch)
 # the FM-1's key on the same voice takes over, and gives the MIDI note back when let go
 key 16 down
 wait 100

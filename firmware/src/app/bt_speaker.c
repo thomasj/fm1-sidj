@@ -11,7 +11,15 @@
 #define BTI_RING 12u
 #define BP_MQ 22u  /* packet queue sized for SiDJ's RAM budget */
 #define IN_POOL __attribute__((section(".pool")))
+#if FM1_CPU1
+#define BA_KEEP 4u             /* a half's SBC frames (512 frames: four of 128) kept, encoded on the second core during the
+                                * next render (fm1-base bt_keep.c; main_fm1.c render_block); 2,560 B of the pool */
+#define BA_CORE() fm1_cnum()   /* (the claim's lock: which core calls) */
+#define BA_SYNC() fm1_cpu1_sync()
+#endif
 #define SY_TPS_Q8 (24000000u * 256u / 44100u)
+#define BA_IN(x) (((x) + 128) >> 8)     /* SiDJ's mix (Q23) to Q15, in the feed's own pass (sidj_bt_feed) */
+#define BA_QAVG_SHIFT 5                 /* (the feed's buffer-depth mean: one call a half, not 16, the same time constant) */
 
 #include "ble_util.h"
 #include "bt_audio.h"
@@ -38,6 +46,32 @@ static int sidj_bt_trims(struct ble_rf_trims *trims)
     fm1_rf_cal_on = 1;
     return 1;
 }
+
+#if BA_KEEP
+/* the job's frames: the last half's kept frames encoded, all of them (the render waits for the job before the feed
+ * sends them). The second core runs it in its job and the first core meanwhile (main_fm1.c plat_job), so the two
+ * contend for bt_keep.c's lock: the first core waits for it a short while at most (BA_LOCK_SPINS, the patch) and then
+ * leaves the frames to the second core or the feed's flush, which comes after the wait for the job */
+static void sidj_bt_job(uint32_t arg)
+{
+    (void)arg;
+    while (ba_keep_one())
+        ;
+}
+static int sidj_bt_jobs(void) { return ba_keep_on && ba_keep_pending() != 0; }
+static void sidj_c1_test(uint32_t arg) { (void)arg; }   /* (songs.c's stats: an empty job, a test) */
+static void sidj_bt_jobs_on(int on) { ba_keep_on = (uint8_t)(on != 0); }
+/* the second core given up (fm1_cpu1.h, held now): the claim it may have held let go, the feed encodes from here on
+ * (a frame it was encoding is encoded again: the stream's encoder state, one frame off, once) */
+static void sidj_bt_jobs_lost(void)
+{
+    ba_keep_busy.v = 0u;
+    ba_keep_flag[1].v = 0u;
+    ba_keep_turn.v = 0u;
+    ba_keep_on = 0;
+}
+static uint32_t sidj_bt_jobs_inline(void) { return ba_feed_enc; }   /* frames the feed encoded instead, since boot */
+#endif
 
 static void sidj_bt_start(void)
 {
@@ -183,19 +217,13 @@ static const char *sidj_bt_failure(void)
     return "LINK LOST";
 }
 
-static int sidj_bt_feed(const int32_t *pcm, uint32_t frames)
+static int sidj_bt_feed(const int32_t *pcm, uint32_t frames)   /* the half at once: fm1-base reads the Q23 mix itself
+                                             * (BA_IN), in the one pass that limits it (2026-12-20: a copy to Q15 in 32-frame
+                                             * pieces, a call each, cost about a point of the budget) */
 {
-    int32_t q15[64];
-    int streaming = 0;
     if (bta.mode == BTA_OFF)
         return 0;
-    for (uint32_t offset = 0; offset < frames; offset += 32) {
-        uint32_t count = frames - offset > 32 ? 32 : frames - offset;
-        for (uint32_t i = 0; i < 2 * count; i++)
-            q15[i] = (pcm[2 * offset + i] + 128) >> 8;
-        streaming = bt_audio_feed(q15, count);
-    }
-    return streaming;
+    return bt_audio_feed(pcm, frames);
 }
 
 /* the UI's view (plat.h SIDJ_BT_*): the same states as fm1-base's BTA_S_*, the rows as bta_rows / bta_row give them */

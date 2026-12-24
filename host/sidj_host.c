@@ -20,6 +20,8 @@
  *   master N                     MASTER pot 0..4096
  *   sid FILE [LEN_DS ...]        a .sid file into the song pool, with song lengths in deciseconds
  *   songdel K                    delete entry K (0-based) as the transfer's DELETE does
+ *   play K [SUB]                 play entry K (0-based) as the transfer's PLAY does (fm1_sid.py play)
+ *   output N                     the output as the transfer's OUTPUT sets it (fm1_sid.py output: not saved)
  *   songraw SIZE                 a SIZE-byte file into the song pool (any bytes: lays out entries exactly)
  *   poolwrite OFF LEN BYTE       LEN bytes of the pool from OFF set to BYTE, as another firmware's
  *                                image writes over it (no erase; OFF from the pool's start; 0x.. hex)
@@ -30,7 +32,7 @@
  *   leds                         print the lit buttons and keys
  *   expect WHAT VALUE            mode, playing, loaded, cur, sel, subsong, nsongs, voice, page, octave,
  *                                frames, elapsed, songs, fault, cutoff, regN, tuneN, peak_db_min/max;
- *                                per voice V (0..2): muteV, keyonV, waveV, pwovrV, freqV, ctrlV,
+ *                                per voice V (0..2): muteV, keyonV, keyfreqV (0 none), waveV, pwovrV, freqV, ctrlV,
  *                                pwvalV, octV, adsrV, wovrV, srovrV, srvalV, filtovrV (-1: the tune's),
  *                                tunefreqV, shiftV, fineV, lfotargetV, lfodepthV, lforateV, lfoshapeV,
  *                                lfopwV, lfocentsV, lfoabsV; lfocut, lfocutabs, tempo, vinyl, dframes
@@ -41,7 +43,13 @@
  *                                clk_kept, kept, clk_manual, dpulses (since mark); the clock coming in: follow,
  *                                follow_bpm (x10), follow_err (0.1 ms), follow_speed (Q12); the output:
  *                                output, asid_msgs, asid_starts, asid_stops, asid_types, asid_bad,
- *                                asid_double, asid_vol_at_stop, asid_diffC, asid_seenC (chip C)
+ *                                asid_double, asid_vol_at_stop, asid_diffC, asid_seenC (chip C), midi_in_job;
+ *                                chipN (what reached the selected SID), chipregN (1: it is what the remix sends),
+ *                                chipchgN (SID 1's register N: the values that reached it since mark), scopeseam, msg_noasid2, asidtag;
+ *                                sidN.cutmode, sidN.tunecutoff, sidN.pwvalV, sidN.fmodeovr, sidN.lfotargetV, sidN.lforateV,
+ *                                sidN.octV, sidN.keyonV, sidN.wovrV, sidN.adsrV, sidN.res, sidN.scale, sidN.fineV,
+ *                                sidN.attackV, sidN.srV (ovr << 8 | val), sidN.filtV, sidN.fmode; rsel (2: both),
+ *                                mutes (the top row's); peakl_db_min/max, peakr_db_min/max: a channel's
  *                                (VALUE may be <N or >N); exit 1 on a mismatch
  *   clockin BPM [JITTER]         a MIDI clock comes in at BPM (0: stops), each pulse up to JITTER ms late (as
  *                                USB frames make it); a new BPM from the next pulse on; `midi fa` / fc / fb: Start, Stop, Continue
@@ -50,9 +58,13 @@
  *   reboot                       re-run boot from the simulated flash (persistence test)
  *   btmem NAME | btfound NAME | btfail   the Bluetooth stand-in: a remembered speaker, one a scan finds (_ a space),
  *                                the next connect failing; expect btstate (SIDJ_BT_*), btscreen, btrows
+ *   midis ST D1 D2 ...           MIDI messages at once, in one pass of the UI (the queue holds 256), then 1 ms
+ *   synced [MS]                  each SID's chip holds what its remix wants, but registers whose wanted value moved
+ *                                in the last MS (default 100); dump: the remix's state, one line; resume: PLAY if paused
  *   echo TEXT
- *   listen | where | said TEXT | quiet   the screen reader: a reader's HELLO kept up, its WHERE, a SAY since
- *                                the last check holding TEXT, none since it; speakdump: every screen's text
+ *   listen | where | said TEXT | notsaid TEXT | quiet   the screen reader: a reader's HELLO kept up, its WHERE, a
+ *                                SAY since the last check holding TEXT, none holding it, none since it; speakdump:
+ *                                every screen's text
  */
 #define SIDJ_HOST 1
 #include <stdio.h>
@@ -101,8 +113,10 @@ int32_t plat_enc(int role) { int32_t v = enc_acc[role]; enc_acc[role] = 0; retur
 uint32_t plat_master(void) { return master; }
 void plat_leds(uint32_t b, uint32_t k) { lit_btn = b; lit_keys = k; }
 void plat_leds_dim(uint32_t b) { (void)b; }
-static uint32_t midi_q[64], mq_w, mq_r;   /* the scenario's "midi" lines, as USB-MIDI packets */
-int plat_midi_in(uint32_t *pkt) { if (mq_r == mq_w) return 0; *pkt = midi_q[mq_r++ % 64u]; return 1; }
+static uint32_t midi_q[256], mq_w, mq_r;  /* the scenario's "midi" lines, as USB-MIDI packets (as usb.c: 256, a new
+                                             * one dropped when full) */
+static void mq_put(uint32_t pkt) { if (mq_w - mq_r < 256u) midi_q[mq_w++ % 256u] = pkt; }
+int plat_midi_in(uint32_t *pkt) { if (mq_r == mq_w) return 0; *pkt = midi_q[mq_r++ % 256u]; return 1; }
 
 /* MIDI out: the SysEx stream reassembled; ASID messages decoded (the spec's layout) into
  * asid_img[] for the expectations, and written raw to the "asid FILE" capture */
@@ -166,7 +180,9 @@ void plat_midi_out(uint32_t pkt)
     if (cin != 4) { asid_sysex(sx_buf, sx_n); sx_n = 0; }
 }
 int plat_midi_out_free(void) { return 256; }
-void plat_midi_out_msg(const uint32_t *pkt, int n) { int i; for (i = 0; i < n; i++) plat_midi_out(pkt[i]); }
+static int in_job;                         /* in a plat_job: the second core's side, which sends no MIDI */
+static uint32_t midi_in_job;
+void plat_midi_out_msg(const uint32_t *pkt, int n) { int i; midi_in_job += in_job != 0; for (i = 0; i < n; i++) plat_midi_out(pkt[i]); }
 void plat_keepalive(void) {}
 static uint32_t wav_frames, host_frames;
 /* the MIDI clock coming in (`clockin BPM`): pulses timed in ticks, numbered as usb.c does */
@@ -230,7 +246,14 @@ void plat_master_stats(uint32_t s[5]) { int i; for (i = 0; i < 5; i++) s[i] = 0;
 static int usb_wide;
 void plat_usb_audio_mode(int wide) { usb_wide = wide; }
 void plat_cpu_stats(uint32_t *mean_x10, uint32_t *peak_x10) { *mean_x10 = *peak_x10 = cpu_pct * 10u; }
-void plat_supplies(uint8_t s[3]) { s[0] = s[1] = s[2] = 0; }
+void plat_supplies(uint8_t s[4]) { s[0] = s[1] = s[2] = s[3] = 0; }
+/* the second core: none here, but SIDJ_PIPE=1 runs the engine's half jobs (eng_half) in place, in their order, so the
+ * pipeline's output can be compared with one core's (tests/run_tests.sh) */
+static int host_pipe;
+static uint32_t host_piped;                 /* halves the pipeline took (printed at the end) */
+int plat_job(void (*fn)(uint32_t)) { if (!host_pipe) return 0; in_job = 1; fn(0); in_job = 0; return 1; }
+int plat_job_wait(void) { return 0; }
+int plat_job_busy(void) { return 0; }   /* (run in place: done) */
 void plat_stop_for_flash(void) { eng_post(EV_STOP, 0, 0, 0); }   /* (no flash here: nothing to wait for) */
 
 /* the song pool: 384 KB of simulated flash */
@@ -346,11 +369,14 @@ static int songs_play_request(int k, int subsong);
 #include "../firmware/src/app/songs.c"
 #include "../firmware/src/app/clkstore.c"
 #include "../firmware/src/app/ui.c"
+#define rx (*ui_rx())                       /* (the expectations: the selected SID's remix, as the screen) */
 
 /* ---------------------------------------------------------- outputs --- */
 static FILE *wav;
-static float peak_out;
+static float peak_out, peak_l, peak_r;
 static uint32_t mark_frames, mark_scope;
+extern uint32_t eng_host_chg[SID_NREG];      /* (engine.c: SID 1's registers, the values that changed reaching it) */
+static uint32_t chipchg[SID_NREG];           /* ... at the mark */
 #ifndef SIDJ_WEB
 static void png_write(const char *path)
 {
@@ -436,6 +462,8 @@ static void boot(void)
     ui_init();
 }
 
+static uint8_t out_seen[ENG_NRX][SID_NREG];
+static uint32_t out_at[ENG_NRX][SID_NREG];
 static void run_ms(uint32_t ms)
 {
     static int32_t blk[512];
@@ -451,6 +479,7 @@ static void run_ms(uint32_t ms)
             double t0 = now_ns(), dt;
             uint32_t k;
             eng_bt = sidj_bt_state() == SIDJ_BT_STREAMING;   /* (the stand-in streaming: the engine's cap as on the FM-1) */
+            if (host_pipe && host_frames % 512u == 0) host_piped += (uint32_t)eng_half(512);   /* (a half: two blocks) */
             eng_render(blk, 256, master);
             host_frames += 256;
             dt = now_ns() - t0;
@@ -465,10 +494,17 @@ static void run_ms(uint32_t ms)
                 int16_t s[2];
                 if (fabsf(l) > peak_out) peak_out = fabsf(l);
                 if (fabsf(r) > peak_out) peak_out = fabsf(r);
+                if (fabsf(l) > peak_l) peak_l = fabsf(l);
+                if (fabsf(r) > peak_r) peak_r = fabsf(r);
                 s[0] = (int16_t)(l * 32767.0f); s[1] = (int16_t)(r * 32767.0f);
                 if (wav) { fwrite(s, 2, 2, wav); wav_frames++; }
             }
             audio_due_ms += 256.0 * 1000.0 / 44100.0;
+            {                                   /* when each SID's remix last wanted a register changed (synced) */
+                int c, r;
+                for (c = 0; c < (int)ENG_NRX; c++) for (r = 0; r < SID_NWRITE; r++)
+                    if (rxs[c].out[r] != out_seen[c][r]) { out_seen[c][r] = rxs[c].out[r]; out_at[c][r] = now_ms; }
+            }
         }
         eng_poll();                             /* a song load, as the FM-1's main loop does it */
         if (host_listen) ann.heard = plat_ms(); /* (the reader's HELLO every 2 s, kept up) */
@@ -501,6 +537,35 @@ static int expect(const char *what, const char *val)
     if (!strcmp(what, "mode")) have = ui.mode;
     else if (!strcmp(what, "playing")) have = eng_playing;
     else if (!strcmp(what, "loaded")) have = eng_loaded;
+    else if (!strcmp(what, "nsid")) have = c64.nsid;                  /* the tune's SIDs */
+    else if (!strcmp(what, "rsel")) have = eng_rsel;                  /* the SID remixed: 0, 1, 2 (both) */
+    else if (!strcmp(what, "mutes")) have = ui.mutes;                 /* GLO + EDIT: the top row mutes */
+    else if (!strcmp(what, "sid2off")) have = eng_sid2_off;
+    else if (!strcmp(what, "loadrc")) have = eng_load_rc;
+    else if (!strncmp(what, "sid1.", 5) || !strncmp(what, "sid2.", 5)) {   /* sidN.muteV, sidN.cutoff: SID N's remix */
+        const remix_t *rr = &rxs[what[3] - '1'];
+        if (!strncmp(what + 5, "mute", 4) && v >= 0 && v < 3) have = rr->v[v].mute;
+        else if (!strcmp(what + 5, "cutoff")) have = sid_fc(rr->out);
+        else if (!strcmp(what + 5, "cutoff_off")) have = rr->cutoff_off;
+        else if (!strcmp(what + 5, "cutmode")) have = rr->cutoff_mode;
+        else if (!strcmp(what + 5, "tunecutoff")) have = sid_fc(rr->tune);   /* the tune's own */
+        else if (!strncmp(what + 5, "pwval", 5) && v >= 0 && v < 3) have = rr->v[v].pw_ovr ? (long)rr->v[v].pw_val : -1;
+        else if (!strcmp(what + 5, "fmodeovr")) have = rr->fmode_ovr;
+        else if (!strncmp(what + 5, "lfotarget", 9) && v >= 0 && v < 3) have = rr->v[v].lfo_target;
+        else if (!strncmp(what + 5, "lforate", 7) && v >= 0 && v < 3) have = rr->v[v].lfo_rate;
+        else if (!strncmp(what + 5, "oct", 3) && v >= 0 && v < 3) have = rr->v[v].oct;
+        else if (!strncmp(what + 5, "keyon", 5) && v >= 0 && v < 3) have = rr->v[v].key_on;
+        else if (!strncmp(what + 5, "wovr", 4) && v >= 0 && v < 3) have = rr->v[v].wave_ovr ? rr->v[v].wave_val : 0;
+        else if (!strncmp(what + 5, "adsr", 4) && v >= 0 && v < 3) have = rr->v[v].adsr_ovr;
+        else if (!strcmp(what + 5, "res")) have = rr->res_off;
+        else if (!strcmp(what + 5, "scale")) have = rr->cutoff_scale;
+        else if (!strncmp(what + 5, "fine", 4) && v >= 0 && v < 3) have = rr->v[v].fine;
+        else if (!strncmp(what + 5, "attack", 6) && v >= 0 && v < 3) have = rr->v[v].adsr_ovr & 1 ? rr->v[v].a : -1;
+        else if (!strncmp(what + 5, "sr", 2) && v >= 0 && v < 3) have = rr->v[v].sr_ovr << 8 | rr->v[v].sr_val;
+        else if (!strncmp(what + 5, "filt", 4) && v >= 0 && v < 3) have = rr->v[v].filt_ovr ? rr->v[v].filt_val : -1;
+        else if (!strcmp(what + 5, "fmode")) have = rr->fmode_ovr << 8 | rr->fmode_val;
+        else { printf("  expect: unknown %s\n", what); return 1; }
+    }
     else if (!strcmp(what, "cur")) have = ui.cur;
     else if (!strcmp(what, "sel")) have = ui.sel;
     else if (!strcmp(what, "subsong")) have = ui.subsong;
@@ -524,6 +589,15 @@ static int expect(const char *what, const char *val)
     else if (!strcmp(what, "clk_click")) have = eng_clk_click;
     else if (!strcmp(what, "msg_notempo")) have = strstr(ui.msg, "NO TEMPO") != 0;   /* the message says no tempo found */
     else if (!strcmp(what, "msg_kept")) have = strstr(ui.msg, "KEPT") != 0;          /* ... the song's kept clock */
+    else if (!strcmp(what, "msg_noasid2")) have = strstr(ui.msg, "2SID: NO ASID") != 0;   /* ... a 2SID tune sends none */
+    else if (!strcmp(what, "asidtag")) have = set.output && !no_out_text();   /* the top bar's ASID / BOTH / CLK tag */
+    else if (!strcmp(what, "midi_in_job")) have = (long)midi_in_job;  /* MIDI sent from the second core's side */
+    else if (!strcmp(what, "scrollfits")) {   /* a title that fits stays still, whatever the room (the sanitizers see a remainder by 0) */
+        int32_t o;
+        for (have = 0, o = -240; o <= 0; o++) have += scroll_px(o) == 0;
+    }
+    else if (!strcmp(what, "scopeseam")) have = eng_scope_w == eng_scope_n % eng_scope_len;   /* the ring's oldest where
+                                             * draw_scope takes it */
     else if (!strcmp(what, "clk_kept")) have = ui.clk_saved;            /* the last load took the song's kept clock */
     else if (!strcmp(what, "kept")) have = (long)cs_tab.count;          /* songs with a kept clock */
     else if (!strcmp(what, "clk_manual")) have = eng_clk_manual;        /* the clock's tempo set by hand */
@@ -577,9 +651,17 @@ static int expect(const char *what, const char *val)
     else if (!strncmp(what, "asid_seen", 9) && v >= 0 && v < 3) { uint32_t s = asid_seen[v]; have = 0; while (s) { have += s & 1u; s >>= 1; } }
     else if (!strncmp(what, "asid_diff", 9) && v >= 0 && v < 3) have = asid_diff(v);
     else if (!strncmp(what, "reg", 3)) have = rx.out[strtol(what + 3, 0, 0) & (SID_NREG - 1)];
+    else if (!strncmp(what, "chipreg", 7)) {   /* what reached the selected SID's register is what its remix sends */
+        int r = (int)strtol(what + 7, 0, 0) & (SID_NREG - 1);
+        have = eng_regs[eng_rsel][r] == rx.out[r];
+    }
+    else if (!strncmp(what, "chipchg", 7)) { int r = (int)strtol(what + 7, 0, 0) & (SID_NREG - 1);
+        have = (long)(eng_host_chg[r] - chipchg[r]); }   /* the changes reaching it since mark */
+    else if (!strncmp(what, "chip", 4)) have = eng_regs[eng_rsel][strtol(what + 4, 0, 0) & (SID_NREG - 1)];   /* what reached it */
     else if (!strncmp(what, "tune", 4)) have = rx.tune[strtol(what + 4, 0, 0) & (SID_NREG - 1)];
     else if (!strncmp(what, "mute", 4) && v >= 0 && v < 3) have = rx.v[v].mute;
     else if (!strncmp(what, "keyon", 5) && v >= 0 && v < 3) have = rx.v[v].key_on;
+    else if (!strncmp(what, "keyfreq", 7) && v >= 0 && v < 3) have = rx.v[v].key_on ? rx.v[v].key_freq : 0;
     else if (!strncmp(what, "scopepp", 7) && v >= 0 && v < 3) {      /* the scope ring's peak to peak */
         int lo = 32767, hi = -32768, k;
         for (k = 0; k < (int)ENG_SCOPE_N; k++) { if (eng_scope[v][k] < lo) lo = eng_scope[v][k]; if (eng_scope[v][k] > hi) hi = eng_scope[v][k]; }
@@ -614,10 +696,14 @@ static int expect(const char *what, const char *val)
     else if (!strncmp(what, "freq", 4) && v >= 0 && v < 3) have = sid_freq(rx.out, v);
     else if (!strncmp(what, "ctrl", 4) && v >= 0 && v < 3) have = rx.out[SID_ADDR_VOICE(v) + SID_ADDR_CTRL];
     else if (!strcmp(what, "peak_db_min") || !strcmp(what, "peak_db_max")) have = peak_out > 0 ? (long)floor(20.0 * log10((double)peak_out)) : -200;
+    else if (!strncmp(what, "peakl_db_m", 10) || !strncmp(what, "peakr_db_m", 10)) {   /* the left or right channel's */
+        float pk = what[4] == 'l' ? peak_l : peak_r;
+        have = pk > 0 ? (long)floor(20.0 * log10((double)pk)) : -200;
+    }
     else { printf("  expect: unknown %s\n", what); return 1; }
     ok = val[0] == '<' ? have < want : val[0] == '>' ? have > want : have == want;
-    if (!strcmp(what, "peak_db_min")) ok = have >= want;
-    if (!strcmp(what, "peak_db_max")) ok = have <= want;
+    if (!strcmp(what, "peak_db_min") || !strcmp(what, "peakl_db_min") || !strcmp(what, "peakr_db_min")) ok = have >= want;
+    if (!strcmp(what, "peak_db_max") || !strcmp(what, "peakl_db_max") || !strcmp(what, "peakr_db_max")) ok = have <= want;
     printf("  %s %s %ld: %s %ld\n", ok ? "ok  " : "FAIL", what, have, val[0] == '<' || val[0] == '>' ? "bound" : "expected", want);
     return !ok;
 }
@@ -633,12 +719,19 @@ int main(int argc, char **argv)
     if (!sc) { perror(argv[1]); return 2; }
     memset(pool, 0xff, sizeof pool);
     if (getenv("SIDJ_SAID_LOG")) { said_log = fopen(getenv("SIDJ_SAID_LOG"), "a"); host_listen = 1; }
+    host_pipe = getenv("SIDJ_PIPE") && atoi(getenv("SIDJ_PIPE"));
     boot();
+    eng_pipe_on = (uint8_t)host_pipe;
     if (host_listen) host_hello();          /* (listening from boot) */
     while (fgets(line, sizeof line, sc)) {
-        char cmd[32] = {0}, a[256] = {0}, b[64] = {0}, c[64] = {0};
+        char cmd[32] = {0}, a[256] = {0}, b[64] = {0}, c[64] = {0}, *ln = line;
         lineno++;
-        if (line[0] == '#' || sscanf(line, "%31s %255s %63s %63s", cmd, a, b, c) < 1) continue;
+        if (!strncmp(ln, "one: ", 5) || !strncmp(ln, "two: ", 5)) {   /* a line for one core only, or for two
+                                             * (SIDJ_PIPE=1: the RSID deck and the tempo while streaming) */
+            if ((ln[0] == 't') != (host_pipe != 0)) continue;
+            ln += 5;
+        }
+        if (ln[0] == '#' || sscanf(ln, "%31s %255s %63s %63s", cmd, a, b, c) < 1) continue;
         if (!strcmp(cmd, "wait")) run_ms((uint32_t)atoi(a));
         else if (!strcmp(cmd, "press") || !strcmp(cmd, "release") || !strcmp(cmd, "tap")) {
             int i = find_name(BTN_N, NB, a);
@@ -659,8 +752,20 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "midi")) {               /* midi STATUS D1 D2, hex: 90 3c 64 */
             uint32_t st = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
             if (st >= 0xF8) clock_in(st, now_ms * (PLAT_TICKS_HZ / 1000u));
-            if (st != 0xF8) midi_q[mq_w++ % 64u] = st >> 4 | st << 8 | d1 << 16 | d2 << 24;
+            if (st != 0xF8) mq_put(st >> 4 | st << 8 | d1 << 16 | d2 << 24);
             run_ms(2);
+        } else if (!strcmp(cmd, "midis")) {              /* midis ST D1 D2 ST D1 D2 ...: at once (one pass of the UI), then
+                                                         * 1 ms */
+            char *q = line + 5;
+            uint32_t m[3], k = 0;
+            for (;;) {
+                char *e;
+                unsigned long x = strtoul(q, &e, 16);
+                if (e == q) break;
+                q = e; m[k++] = (uint32_t)x;
+                if (k == 3) { mq_put(m[0] >> 4 | m[0] << 8 | m[1] << 16 | m[2] << 24); k = 0; }
+            }
+            run_ms(1);
         } else if (!strcmp(cmd, "clockin")) {            /* clockin BPM: a MIDI clock comes in (0: none) */
             if (clkin_bpm <= 0.0) clkin_next_ms = (double)now_ms + 1.0;   /* (running: the next pulse as it was due) */
             clkin_bpm = atof(a);
@@ -719,12 +824,17 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "btmem") && hbt.nmem < HBT_N) hbt_name(hbt.mem[hbt.nmem++], a);
         else if (!strcmp(cmd, "btfound") && hbt.nfound < HBT_N) hbt_name(hbt.found[hbt.nfound++], a);
         else if (!strcmp(cmd, "btfail")) hbt.fail = 1;
-        else if (!strcmp(cmd, "songdel")) {
+        else if (!strcmp(cmd, "output")) { set.output = (uint8_t)atoi(a); eng_post(EV_OUTPUT, (uint8_t)atoi(a), 0, 0); run_ms(2); }
+        else if (!strcmp(cmd, "play")) {
+            if (!songs_play_request(atoi(a), *b ? atoi(b) : 0)) { printf("line %d: play %s refused\n", lineno, a); return 2; }
+        } else if (!strcmp(cmd, "songdel")) {
             if (song_delete(atoi(a))) { printf("line %d: song_delete %s failed\n", lineno, a); return 2; }
             songs_changed();
         } else if (!strcmp(cmd, "wav")) { snprintf(out, sizeof out, "%s/%s", dir, a); wav_open(out); }
-        else if (!strcmp(cmd, "peakreset")) peak_out = 0.0f;
-        else if (!strcmp(cmd, "mark")) { mark_frames = c64.frames; mark_scope = eng_scope_n; mark_pulses = clk_pulses; }
+        else if (!strcmp(cmd, "peakreset")) peak_out = peak_l = peak_r = 0.0f;
+        else if (!strcmp(cmd, "pipe")) { host_pipe = atoi(a); eng_pipe_on = (uint8_t)host_pipe; }   /* the second core
+                                             * there (1) or not (0): from the next load, or now (a 2SID tune: SID 2 stops) */
+        else if (!strcmp(cmd, "mark")) { mark_frames = c64.frames; mark_scope = eng_scope_n; mark_pulses = clk_pulses; memcpy(chipchg, eng_host_chg, sizeof chipchg); }
         else if (!strcmp(cmd, "asid")) { snprintf(out, sizeof out, "%s/%s", dir, a); if (asid_file) fclose(asid_file); asid_file = fopen(out, "wb"); }
         else if (!strcmp(cmd, "wavstop")) wav_close();
         else if (!strcmp(cmd, "clicks")) {               /* clicks FILE: the clock's beats, frames in the recording */
@@ -743,7 +853,46 @@ int main(int argc, char **argv)
             printf(" black ");
             for (i = 0; i < 11; i++) printf("%c", (lit_keys >> BLACK_K[i] & 1u) ? '#' : '.');
             printf("\n");
+        } else if (!strcmp(cmd, "resume")) {     /* resume: PLAY tapped if the song is paused (the fuzz test's end) */
+            int i = find_name(BTN_N, NB, "PLAY");
+            if (!eng_playing) { held_btn |= 1u << i; run_ms(40); held_btn &= ~(1u << i); run_ms(40); }
         } else if (!strcmp(cmd, "expect")) fails += expect(a, b);
+        else if (!strcmp(cmd, "synced")) {      /* synced [MS]: each SID's chip holds what its remix wants (out, as derived
+                                             * from the images and overrides), but for registers whose wanted value
+                                             * moved in the last MS (default 100: still on its way, the tune's) */
+            uint32_t age = *a ? (uint32_t)atoi(a) : 100u;
+            int c, r, bad = 0;
+            for (c = 0; c < c64.nsid && c < (int)ENG_NRX; c++)
+                for (r = 0; r < SID_NWRITE; r++) {
+                    uint8_t want = rxs[c].out[r];
+                    if (now_ms - out_at[c][r] < age) continue;
+                    if (r == SID_ADDR_MODE_VOL && !eng_playing) continue;   /* (paused: the volume held at 0) */
+                    if (eng_regs[c][r] != want || remix_derive(&rxs[c], (uint8_t)r) != want) {
+                        printf("  FAIL synced: SID %d reg %d chip %d out %d derived %d\n", c + 1, r, eng_regs[c][r], want,
+                               remix_derive(&rxs[c], (uint8_t)r));
+                        bad = 1;
+                    }
+                }
+            if (!bad) printf("  ok   synced\n");
+            fails += bad;
+        } else if (!strcmp(cmd, "dump")) {      /* dump: the remix state, one line (the fuzz test compares runs) */
+            int c, v;
+            printf("  state rsel %d playing %d tempo %d", eng_rsel, eng_playing, eng_tempo);
+            for (c = 0; c < c64.nsid && c < (int)ENG_NRX; c++) {
+                const remix_t *q = &rxs[c];
+                printf(" | sid%d cm %d cs %d co %d res %d fm %d/%d", c + 1, q->cutoff_mode, q->cutoff_scale, q->cutoff_off,
+                       q->res_off, q->fmode_ovr, q->fmode_val & q->fmode_ovr);
+                for (v = 0; v < RX_NV; v++) {
+                    const rx_voice_t *x = &q->v[v];
+                    printf(" v%d w%d/%d sr%d/%d m%d pw%d/%d ad%d/%d.%d.%d.%d o%d f%d l%d.%d.%d.%d fl%d/%d", v + 1,
+                           x->wave_ovr, x->wave_ovr ? x->wave_val : 0, x->sr_ovr, x->sr_val & x->sr_ovr, x->mute,
+                           x->pw_ovr, x->pw_ovr ? x->pw_val : 0, x->adsr_ovr, x->adsr_ovr & RX_ADSR_A ? x->a : 0,
+                           x->adsr_ovr & RX_ADSR_D ? x->d : 0, x->adsr_ovr & RX_ADSR_S ? x->s : 0, x->adsr_ovr & RX_ADSR_R ? x->r : 0, x->oct, x->fine,
+                           x->lfo_target, x->lfo_shape, x->lfo_rate, x->lfo_depth, x->filt_ovr, x->filt_ovr ? x->filt_val : 0);
+                }
+            }
+            printf("\n");
+        }
         else if (!strcmp(cmd, "reboot")) boot();
         else if (!strcmp(cmd, "echo")) printf("%s", line + 5);
         else if (!strcmp(cmd, "speakdump")) speak_dump();
@@ -753,19 +902,22 @@ int main(int argc, char **argv)
             if (said_len) { printf("  FAIL quiet: said\n%s", said_buf); fails++; } else printf("  ok   quiet\n");
             said_len = 0; said_buf[0] = 0;
         }
-        else if (!strcmp(cmd, "said")) {        /* said TEXT: a SAY since the last check holds TEXT */
-            char *t = line + 4, *e;
+        else if (!strcmp(cmd, "said") || !strcmp(cmd, "notsaid")) {   /* said TEXT: a SAY since the last check holds
+                                             * TEXT; notsaid TEXT: none does (the SAYs kept for the next check) */
+            int no = cmd[0] == 'n';
+            char *t = line + (no ? 7 : 4), *e;
             while (*t == ' ') t++;
             e = t + strlen(t);
             while (e > t && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ')) *--e = 0;
-            if (!strstr(said_buf, t)) { printf("  FAIL said \"%s\": not in\n%s", t, said_buf); fails++; }
-            else printf("  ok   said \"%s\"\n", t);
-            said_len = 0; said_buf[0] = 0;
+            if ((strstr(said_buf, t) != 0) == no) { printf("  FAIL %s \"%s\": %s\n%s", cmd, t, no ? "in" : "not in", said_buf); fails++; }
+            else printf("  ok   %s \"%s\"\n", cmd, t);
+            if (!no) { said_len = 0; said_buf[0] = 0; }
         }
         else { printf("line %d: unknown command %s\n", lineno, cmd); return 2; }
     }
     wav_close();
     if (asid_file) fclose(asid_file);
+    if (host_pipe) printf("host: %u halves through the pipeline\n", host_piped);
     printf("host: %u ms simulated, %u blits, render %.1f%% of real time (host CPU)%s\n", now_ms, blits,
            render_budget_ns_total > 0 ? 100.0 * render_ns_total / render_budget_ns_total : 0.0, fails ? ", EXPECTATIONS FAILED" : "");
     return fails ? 1 : 0;

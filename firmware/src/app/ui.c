@@ -22,7 +22,9 @@
  * (x0 to x16). Otherwise FX, ENV and SEL pick the knob page: pulse
  * width, octave, fine (cents) / A D S R / cutoff, resonance; LFO the selected voice's LFO
  * (rate, depth, target: pulse width, pitch or cutoff, shape); GLO the deck (tempo, the vinyl
- * fader). OCT- and OCT+ together clear every override, the tempo and the fader.
+ * fader). OCT- and OCT+ together clear every override, the tempo and the fader. A 2SID tune: EDIT (on
+ * release) picks the SID the remix acts on: SID 1, SID 2, both. GLO + EDIT turns the top row (FX SEL ENV LFO EDIT
+ * GLO) into mutes, a channel each (SID 1's voices, then SID 2's); REC held + one solos it over both SIDs.
  * Included by the unity build (and the host) after gfx.c, plat.h, engine.h, settings.c and
  * songs.c. */
 
@@ -37,6 +39,11 @@ static const int8_t PG_BTN[NPG] = {B_FX, B_ENV, B_SEL, B_LFO, B_GLO};
 static const char *const LFO_TGT_NAME[RX_LFO_NTARGET] = {"OFF", "PW", "PITCH", "CUT"};
 static const char *const LFO_SHAPE_NAME[RX_LFO_NSHAPE] = {"SIN", "TRI", "SAW", "SQR", "RND"};
 static const int8_t VOICE_BTN[3] = {B_HOME, B_SAVE, B_ARP};
+static remix_t *ui_rx(void) { return &rxs[eng_rsel < ENG_NRX ? eng_rsel : 0]; }
+#define rx (*ui_rx())                       /* the selected SID's remix (a 2SID tune: EDIT picks it; SID 1 + 2: SID 1's,
+                                             * which SID 2 follows); #undef at the end */
+static int two_sids(void) { return eng_loaded && c64.nsid >= 2; }
+static int sid_sel(int c) { return eng_rsel == ENG_RSEL_BOTH || c == (int)eng_rsel; }   /* SID c takes the remix */
 /* the six waveform buttons, in the panel's order FX SEL ENV LFO EDIT GLO */
 static const int8_t WAVE_BTN[6] = {B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO};
 static const uint8_t WAVE_BIT[6] = {SID_CTRL_PULSE, SID_CTRL_TRI, SID_CTRL_SAW, SID_CTRL_NOISE, SID_CTRL_SYNC, SID_CTRL_RING};
@@ -65,6 +72,10 @@ static struct {
     uint8_t key_mode;                       /* KM_SET / KM_SHIFT */
     uint8_t cut_mode;                       /* RX_CUT_SCALE / RX_CUT_OFFSET */
     uint8_t rec_pending;                    /* REC down alone so far: mute on release */
+    uint8_t edit_pending;                   /* EDIT down alone so far: the next SID on release (GLO + EDIT: the mutes) */
+    uint8_t mutes;                          /* GLO + EDIT: the top row mutes a channel each (REC held: solos it) */
+    int8_t glo_page;                        /* the page before GLO's press, -1 (GLO + EDIT puts it back) */
+    int8_t mute_last;                       /* the channel the top row's held button toggled, -1 (GLO + EDIT: undone) */
     uint8_t intro;                          /* the boot intro is on screen */
     uint8_t activity;                       /* a button, key or knob moved since the last frame */
     uint32_t intro_t0, intro_at;
@@ -163,10 +174,19 @@ static uint32_t clk_bpm_x10(int fader)
 static int clk_bpm_shown(void) { return set.output == ENG_OUT_CLOCK && eng_clk_bpm_x10 && !eng_deck_off; }
 static void ui_bpm_text(char *b, uint32_t x10) { char d[2] = {(char)('0' + x10 % 10), 0}; ui_num(b, (int)(x10 / 10)); ui_cat(b, "."); ui_cat(b, d); }
 
-static void ui_say_output(void)             /* the output turned; an RSID never goes out as ASID */
+static const char *no_out_text(void)        /* the output set that the tune loaded cannot send: an RSID sends neither
+                                             * ASID nor a clock, a 2SID tune no ASID (it does send a clock). 0: none */
+{
+    if (!set.output) return 0;
+    if (eng_deck_off) return set.output == ENG_OUT_CLOCK ? "RSID: NO MIDI CLOCK" : "RSID: NO ASID, EMULATED SID ONLY";
+    if (set.output != ENG_OUT_CLOCK && !eng_asid_tune()) return "2SID: NO ASID, EMULATED SIDS ONLY";
+    return 0;
+}
+
+static void ui_say_output(void)             /* the output turned; an RSID or a 2SID tune never goes out as ASID */
 {
     int shown = eng_loaded && (ui.mode == UI_PLAYER || ui.sel == ui.cur);   /* the song on screen is the one loaded */
-    if (set.output && shown && eng_deck_off) ui_warn(set.output == ENG_OUT_CLOCK ? "RSID: NO MIDI CLOCK" : "RSID: NO ASID, EMULATED SID ONLY", 0);
+    if (shown && no_out_text()) ui_warn(no_out_text(), 0);
     else if (set.output == ENG_OUT_CLOCK && shown && eng_playing && !eng_clk_tried) ui_say("SID + MIDI CLOCK: FROM THE NEXT LOAD", 0);
     else if (set.output == ENG_OUT_CLOCK) { ui.msg_until = 0; ui.hint_until = plat_ms() + 4000u; ui.dirty_status = 1; }
     else ui_say("OUTPUT: ", OUT_NAME[set.output]);
@@ -184,7 +204,9 @@ static int ui_load(int k, int subsong, int play)   /* play 0: loaded, ready for 
     if (!song_file_ok(k)) { ui_warn("SONG DAMAGED IN FLASH: ADD IT AGAIN", 0); return -1; }   /* (not played: it could crash) */
     if (sidfile_parse(&sf, f, size)) { ui_warn("NOT A SID FILE", 0); return -1; }
     if (sf.basic) { ui_warn("BASIC TUNE: NOT SUPPORTED", 0); return -1; }
-    if (sidfile_nsids(&sf) > 1) { ui_warn(sidfile_nsids(&sf) == 2 ? "2SID TUNE: NOT SUPPORTED" : "3SID TUNE: NOT SUPPORTED", 0); return -1; }
+    if (sidfile_nsids(&sf) > 2) { ui_warn("3SID TUNE: NOT SUPPORTED", 0); return -1; }
+    if (sidfile_nsids(&sf) == 2 && sf.rsid) { ui_warn("2SID RSID TUNE: NOT SUPPORTED", 0); return -1; }
+    if (sidfile_nsids(&sf) == 2 && !eng_pipe_on) { ui_warn("2SID: NEEDS THE SECOND CORE", 0); return -1; }
     if (k != ui.file_k) {   /* (unpacked here, in the main loop: the audio carries on; the same song again: as it is) */
         int got;
         ui.file_k = -1;
@@ -286,6 +308,7 @@ static void ui_init(void)
     eng_clk_click = set.clk_click;
     ui.cur = -1;
     ui.voice_held = -1;
+    ui.glo_page = ui.mute_last = -1;
     memset(lane, 0, sizeof lane);
     ui.sel = set.song < song_count ? set.song : 0;
     colours_init();
@@ -340,6 +363,26 @@ static void key_send(int v)                /* voice v's sounding note (or none) 
 
 static void keys_send(void) { int v; for (v = 0; v < 3; v++) key_send(v); }
 
+static int cc_flush(void);
+static int ui_select_sid(int c)             /* a 2SID tune: the SID the knobs, keys and CCs remix (ENG_RSEL_BOTH: both).
+                                             * -1: the engine's queue has no room for the keys' moves (nothing changed:
+                                             * again later) */
+{
+    int v;
+    if (c == (int)eng_rsel) return 0;
+    if (!cc_flush()) return -1;             /* (the CCs not yet gone: to the SID they came for) */
+    if (eng_post_room() < 9) return -1;     /* (the keys let go, three twice, and held on the new one, three) */
+    for (v = 0; v < 3; v++) {               /* the keys let go on the old one (or both) ... */
+        eng_post(EV_RX, RX_P_KEY, (uint8_t)v, 0);
+        eng_post(EV_RX, RX_P_KEY_SHIFT, (uint8_t)v, 0);
+    }
+    eng_rsel = (uint8_t)c;
+    keys_send();                            /* ... and held on the new one */
+    ui_say(c == ENG_RSEL_BOTH ? "SID 1+2" : c ? "SID 2" : "SID 1", 0);
+    ui.dirty_voices = ui.dirty_filter = ui.dirty_status = ui.dirty_top = 1;
+    return 0;
+}
+
 static void note_on(int l, int n)
 {
     if (ui.mode != UI_PLAYER) return;
@@ -378,7 +421,12 @@ enum { CC_PW, CC_A, CC_D, CC_S, CC_R, CC_OCT, CC_FINE, CC_WAVE, CC_SYNC, CC_RING
 static const uint8_t CC_NUM[NCC] = { 70, 73, 75, 76, 72, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
                                      102, 74, 71, 103, 104, 105, 106, 107, 108 };   /* (the mode before the cutoff) */
 static const uint16_t CUT_EXP[16] = { 256, 267, 279, 292, 304, 318, 332, 347, 362, 378, 395, 412, 431, 450, 470, 490 };   /* 2^(i/16), Q8 */
-static uint8_t cc_pend[NCC][3];            /* the latest value + 1 of each not yet with the engine, 0 none */
+static uint8_t cc_pend[NCC][3] __attribute__((section(".pool")));   /* the latest value + 1 of each not yet with the
+                                             * engine, 0 none: for the selected SID (it changes only once they went) */
+static uint32_t cc_hold;                    /* a message whose effect hangs on the order (cc_order), waiting till all
+                                             * before it went (the engine's queue full): the MIDI in waits with it */
+static uint8_t cc_waiting;                  /* CCs not yet with the engine (its queue full): the panel waits for them */
+static uint32_t cc_wait_t0;                 /* since when (the panel waits 50 ms at most: a flood of CCs) */
 
 static int cc_zone(int v, int n) { return v * n / 128; }
 static int cc_tune_or(int v, int max) { return v ? ((v - 1) * max + 63) / 126 : -1; }   /* 0 the tune's, 1 .. 127: 0 .. max */
@@ -425,22 +473,60 @@ static int cc_send(int i, int voice, int v)    /* one CC's value to the engine: 
     return eng_post(EV_RX_SET, P[i], b, (uint32_t)x);
 }
 
+static int cc_flush(void)                  /* what came in goes on, the latest value of each: 1 all gone (else the
+                                             * engine's queue is full: again next pass) */
+{
+    int i, v, any = 0, left = 0;
+    for (i = 0; i < NCC; i++)
+        for (v = 0; v < 3; v++)
+            if (cc_pend[i][v]) {
+                if (cc_send(i, v, cc_pend[i][v] - 1) == 0) { cc_pend[i][v] = 0; any = 1; }
+                else left = 1;
+            }
+    if (any) { ui.dirty_status = ui.dirty_voices = ui.dirty_filter = 1; ui.activity = 1; sp_turn_t = plat_ms(); sp_turn_k = -1; }
+    return !left;
+}
+
+static int cc_index(int cc) { int i; for (i = 0; i < NCC && CC_NUM[i] != cc; i++) {} return i; }
+
 static void cc_in(int ch, int cc, int v)
 {
     int i;
     if (ui.mode != UI_PLAYER) return;
-    for (i = 0; i < NCC && CC_NUM[i] != cc; i++) {}
+    i = cc_index(cc);
     if (i == NCC) return;
     cc_pend[i][i < CC_NVOICE ? (ch < 3 ? ch : ui.voice) : 0] = (uint8_t)(v + 1);
 }
 
-static void cc_flush(void)                 /* what came in goes on, the latest value of each */
+/* the messages whose effect hangs on what came before them, kept in order: the SID (CC 109: what came before it is
+ * for the SID it leaves), the remix back to the tune (108), a solo (83: over the mutes and the other solos), the
+ * cutoff's mode (102: how CC 74 reads), Start, Continue and Stop. The rest, coalesced, go between them */
+static int cc_order(uint32_t pkt)
 {
-    int i, v, any = 0;
-    for (i = 0; i < NCC; i++)
-        for (v = 0; v < 3; v++)
-            if (cc_pend[i][v] && cc_send(i, v, cc_pend[i][v] - 1) == 0) { cc_pend[i][v] = 0; any = 1; }
-    if (any) { ui.dirty_status = ui.dirty_voices = ui.dirty_filter = 1; ui.activity = 1; sp_turn_t = plat_ms(); sp_turn_k = -1; }
+    uint32_t st = pkt >> 8 & 0xffu, d1 = pkt >> 16 & 0x7fu;
+    if ((pkt & 0xfu) == 0xfu) return st == 0xFAu || st == 0xFBu || st == 0xFCu;
+    return (st & 0xf0u) == MIDI_CC && (d1 == 109 || d1 == 108 || d1 == 83 || d1 == 102);
+}
+
+static void ui_midi_start(void);
+static int cc_ordered(uint32_t pkt)        /* one of those, now all before it went: 0 done, -1 no room (again later) */
+{
+    uint32_t st = pkt >> 8 & 0xffu;
+    int ch = (int)(st & 0x0fu), d1 = (int)(pkt >> 16 & 0x7f), d2 = (int)(pkt >> 24 & 0x7f);
+    if ((pkt & 0xfu) == 0xfu) {             /* real time: Start, Continue, Stop (the clock itself goes to the engine) */
+        if (eng_post_room() < 1) return -1;
+        if (st == 0xFAu) ui_midi_start();
+        else if (st == 0xFBu && eng_loaded && !eng_playing && !ui.ended) eng_post(EV_PLAY, 0, 0, 0);
+        else if (st == 0xFCu && eng_playing) eng_post(EV_STOP, 0, 0, 0);
+        ui.dirty_top = 1;
+        return 0;
+    }
+    if (ui.mode != UI_PLAYER) return 0;
+    if (d1 == 109) return two_sids() ? ui_select_sid(cc_zone(d2, 3)) : 0;   /* a 2SID tune's SID, as EDIT: 1, 2, 1+2 */
+    if (eng_post_room() < 1) return -1;     /* (108 and 102 post one each, unchecked) */
+    if (cc_send(cc_index(d1), ch < 3 ? ch : ui.voice, d2)) return -1;
+    ui.dirty_status = ui.dirty_voices = ui.dirty_filter = 1; ui.activity = 1; sp_turn_t = plat_ms(); sp_turn_k = -1;
+    return 0;
 }
 
 static void ui_midi_start(void)            /* MIDI Start: the song on screen from its start, playing */
@@ -458,23 +544,35 @@ static void ui_midi_start(void)            /* MIDI Start: the song on screen fro
 static void ui_midi(void)                  /* the MIDI in queue (USB-MIDI packets: CIN, status, data 1, data 2) */
 {
     uint32_t pkt;
-    while (plat_midi_in(&pkt)) {
-        int st, ch, d1, d2;
-        if ((pkt & 0xfu) == 0xfu) {        /* real time: Start, Continue, Stop (the clock itself goes to the engine) */
-            uint32_t b = pkt >> 8 & 0xffu;
-            if (b == 0xFAu) ui_midi_start();
-            else if (b == 0xFBu && eng_loaded && !eng_playing && !ui.ended) eng_post(EV_PLAY, 0, 0, 0);
-            else if (b == 0xFCu && eng_playing) eng_post(EV_STOP, 0, 0, 0);
-            ui.dirty_top = 1;
-            continue;
+    for (;;) {
+        if (cc_hold) {                      /* (one held: what came before it first, then it, then the rest) */
+            if (!cc_flush() || cc_ordered(cc_hold)) return;
+            cc_hold = 0;
         }
-        st = (int)(pkt >> 8 & 0xf0); ch = (int)(pkt >> 8 & 0x0f); d1 = (int)(pkt >> 16 & 0x7f); d2 = (int)(pkt >> 24 & 0x7f);
-        if (st == MIDI_NOTE_ON && d2) note_on(ch, d1);
-        else if (st == MIDI_NOTE_OFF || st == MIDI_NOTE_ON) note_off(ch, d1);   /* velocity 0: off */
-        else if (st == MIDI_CC && (d1 == MIDI_CC_ALL_SOUND_OFF || d1 == MIDI_CC_ALL_NOTES_OFF)) note_off(ch, -1);
-        else if (st == MIDI_CC) cc_in(ch, d1, d2);
+        if (!plat_midi_in(&pkt)) break;
+        if (cc_order(pkt)) { cc_hold = pkt; continue; }
+        if ((pkt & 0xfu) == 0xfu) continue;     /* (other real time) */
+        {
+            int st = (int)(pkt >> 8 & 0xf0), ch = (int)(pkt >> 8 & 0x0f), d1 = (int)(pkt >> 16 & 0x7f), d2 = (int)(pkt >> 24 & 0x7f);
+            if (st == MIDI_NOTE_ON && d2) note_on(ch, d1);
+            else if (st == MIDI_NOTE_OFF || st == MIDI_NOTE_ON) note_off(ch, d1);   /* velocity 0: off */
+            else if (st == MIDI_CC && (d1 == MIDI_CC_ALL_SOUND_OFF || d1 == MIDI_CC_ALL_NOTES_OFF)) note_off(ch, -1);
+            else if (st == MIDI_CC) cc_in(ch, d1, d2);
+        }
     }
-    cc_flush();
+    (void)cc_flush();
+}
+
+static int ui_midi_waits(void)             /* the MIDI in, then 1: CCs from before still wait for the engine's queue
+                                             * (or left it too full for the panel's own), so the panel's presses, keys
+                                             * and turns wait too (kept: their order, none refused) */
+{
+    int w;
+    ui_midi();
+    w = cc_hold || !cc_flush() || eng_post_room() < 16;
+    if (!w) { cc_waiting = 0; return 0; }
+    if (!cc_waiting) { cc_waiting = 1; cc_wait_t0 = plat_ms(); }
+    return plat_ms() - cc_wait_t0 < 50u;
 }
 
 static void ui_set_key_mode(int m)
@@ -607,17 +705,17 @@ static void ui_rx_knob(int k, int32_t d, int enc)
         else if (k == 1) eng_post(EV_RX, RX_P_RES, 0, (uint32_t)d);
         break;
     case PG_LFO:                            /* the selected voice's LFO: rate, depth, target, shape */
-        if (eng_deck_off) { ui_warn("RSID: NO LFO", 0); break; }
+        if (eng_deck_locked()) { ui_warn("RSID: NO LFO", 0); break; }
         if (k == 0) eng_post(EV_RX, RX_P_LFO_RATE, ui.voice, (uint32_t)(d * (fast ? 4 : 1)));
         else if (k == 1) eng_post(EV_RX, RX_P_LFO_DEPTH, ui.voice, (uint32_t)(d * (fast ? 4 : 1)));
         else eng_post(EV_RX, k == 2 ? RX_P_LFO_TARGET : RX_P_LFO_SHAPE, ui.voice, (uint32_t)(d > 0 ? 1 : -1));
         break;
     case PG_GLO:                            /* the deck: tempo (%) and the vinyl fader (0.1 %) */
-        if (eng_deck_off && k < 2) { ui_warn("RSID: NO TEMPO OR PITCH", 0); break; }
-        if (k < 2 && d > 0 && (k == 1 ? eng_vinyl >= 0 : 1)   /* up at the cap: say why it stops */
-            && (uint32_t)eng_tempo * (uint32_t)(1000 + (eng_vinyl > 0 ? eng_vinyl : 0)) >= (uint32_t)eng_speed_cap() * 1000u - 1000u) {
-            ui_warn(eng_usb4 ? "NO FASTER: 100 % WITH USB MIX + VOICES" : eng_bt ? "NO FASTER: 100 % WHILE ON BLUETOOTH" :
-                    "NO FASTER: 150 % (TEMPO X PITCH)", 0);
+        if (eng_deck_locked() && k < 2) { ui_warn("RSID: NO TEMPO OR PITCH", 0); break; }
+        if (k < 2 && d > 0 && (k == 1 ? eng_vinyl >= 0 : 1)   /* up at the cap: a 100 % one says why (150 %: the */
+            && (uint32_t)eng_tempo * (uint32_t)(1000 + (eng_vinyl > 0 ? eng_vinyl : 0)) >= (uint32_t)eng_speed_cap() * 1000u - 1000u) {   /* knob's end) */
+            if (eng_speed_cap() < ENG_TEMPO_MAX)
+                ui_warn(eng_usb4 ? "NO FASTER: 100 % WITH USB MIX + VOICES" : "NO FASTER: 100 % WHILE ON BLUETOOTH", 0);
             break;
         }
         if (k == 2) {                       /* SID+CLK: the clock's offset, ms (kept with the song): not the remix */
@@ -762,13 +860,14 @@ static const char *bt_row_name(void) { return sidj_bt_name((uint32_t)bt_row); } 
 
 static void ui_input(void)
 {
-    uint32_t btn = plat_buttons(), keys = plat_keys(), pressed = btn & ~ui.btn_prev, released = ui.btn_prev & ~btn;
+    uint32_t btn, keys, pressed, released;
     int i;
     int32_t d;
+    if (ui_midi_waits() && ui.mode == UI_PLAYER && !bt_screen) return;   /* (the presses seen on a later pass) */
+    btn = plat_buttons(); keys = plat_keys(); pressed = btn & ~ui.btn_prev; released = ui.btn_prev & ~btn;
     if (pressed || (keys & ~ui.keys_prev)) ui.activity = 1;
     ui.btn_prev = btn;
     ui_keys(keys);
-    ui_midi();
     if (bt_screen) {
         ui_bt_input(pressed);
         return;
@@ -791,9 +890,36 @@ static void ui_input(void)
     if (pressed & (1u << B_PLAY)) ui_play_btn(btn);
     if (ui.mode == UI_PLAYER) {
         /* held before this press: a modifier */
-        uint32_t mod = btn & ~pressed, both = (1u << B_OCTDN) | (1u << B_OCTUP);
-        int sel_mod = (mod & (1u << B_SEL)) && ui.voice_held < 0;
-        if ((pressed & both) && (mod & ((1u << B_FX) | (1u << B_SEL))) && ui.voice_held < 0) {
+        uint32_t mod = btn & ~pressed, both = (1u << B_OCTDN) | (1u << B_OCTUP), chord = (1u << B_GLO) | (1u << B_EDIT), top = 0;
+        int sel_mod = !ui.mutes && (mod & (1u << B_SEL)) && ui.voice_held < 0, nch = two_sids() ? 6 : 3;
+        for (i = 0; i < 6; i++) top |= 1u << WAVE_BTN[i];
+        if ((pressed & chord) && (btn & chord) == chord && ui.voice_held < 0 && !sel_mod && !(btn & (1u << B_REC))) {
+            /* GLO + EDIT: the top row's mutes on or off; what the first of the two did is undone */
+            if (ui.mutes && ui.mute_last >= 0 && (mod & (1u << WAVE_BTN[ui.mute_last])))
+                eng_post_sid((uint8_t)(ui.mute_last / 3), EV_RX, RX_P_MUTE_TOGGLE, (uint8_t)(ui.mute_last % 3), 0);
+            if (!ui.mutes && (mod & (1u << B_GLO)) && ui.glo_page >= 0) ui_set_page(ui.glo_page);
+            ui.mutes = !ui.mutes;
+            ui.edit_pending = 0;
+            ui.mute_last = -1;
+            ui_say(ui.mutes ? "MUTES ON" : "MUTES OFF", 0);
+            ui.dirty_voices = ui.dirty_status = ui.dirty_top = 1;
+            pressed &= ~chord;
+        }
+        if (ui.mutes) {                     /* the top row: a channel each (SID 1's voices, SID 2's): a mute; REC held:
+                                             * that channel alone, again all back */
+            for (i = 0; i < 6; i++)
+                if ((pressed & (1u << WAVE_BTN[i])) && i < nch) {
+                    if (btn & (1u << B_REC)) {   /* (REC down in the same scan too: no mute on its release) */
+                        eng_post(EV_RX, RX_P_SOLO_CH, (uint8_t)i, 0);
+                        ui.rec_pending = 0; ui.mute_last = -1; pressed &= ~(1u << B_REC);
+                    }
+                    else { eng_post_sid((uint8_t)(i / 3), EV_RX, RX_P_MUTE_TOGGLE, (uint8_t)(i % 3), 0); ui.mute_last = (int8_t)i; }
+                    ui.dirty_voices = 1;
+                }
+            if (ui.mute_last >= 0 && !(btn & (1u << WAVE_BTN[ui.mute_last]))) ui.mute_last = -1;
+            pressed &= ~top;
+        }
+        if ((pressed & both) && (mod & ((1u << B_FX) | (1u << B_SEL))) && ui.voice_held < 0 && !ui.mutes) {
             /* FX (the OSC page) held + OCT- / OCT+: the keys transpose / set the pitch; SEL (FLT) held +
              * OCT- / OCT+: the cutoff knob offsets / scales. That octave press leaves the keys' octave */
             int dn = (pressed & (1u << B_OCTDN)) != 0;
@@ -821,9 +947,19 @@ static void ui_input(void)
                 ui.dirty_filter = 1;
             }
             for (i = 0; i < NPG; i++)             /* (LFO and GLO with SEL held: the filter type) */
-                if ((pressed & (1u << PG_BTN[i])) && !(sel_mod && (PG_BTN[i] == B_LFO || PG_BTN[i] == B_GLO))) ui_set_page(i);
+                if ((pressed & (1u << PG_BTN[i])) && !(sel_mod && (PG_BTN[i] == B_LFO || PG_BTN[i] == B_GLO))) {
+                    if (PG_BTN[i] == B_GLO) ui.glo_page = (int8_t)ui.page;
+                    ui_set_page(i);
+                }
             if (pressed & (1u << B_REC)) ui.rec_pending = 1;
+            if ((pressed & (1u << B_EDIT)) && !sel_mod) ui.edit_pending = 1;   /* EDIT: the next SID, on release */
         }
+        if ((released & (1u << B_EDIT)) && ui.edit_pending) {   /* SID 1, SID 2, SID 1 + 2 */
+            ui.edit_pending = 0;
+            if (two_sids()) ui_select_sid(((int)eng_rsel + 1) % 3);
+        }
+        if (!(btn & (1u << B_EDIT))) ui.edit_pending = 0;
+        if (!(btn & (1u << B_GLO))) ui.glo_page = -1;
         if ((released & (1u << B_REC)) && ui.rec_pending) {
             ui.rec_pending = 0;
             eng_post(EV_RX, RX_P_MUTE_TOGGLE, ui.voice, 0);
@@ -912,7 +1048,7 @@ static int filter_remixed(void)             /* the cutoff, resonance, type or a 
 {
     return ui_cut_changed() || rx.res_off || rx.fmode_ovr || rx.v[0].filt_ovr || rx.v[1].filt_ovr || rx.v[2].filt_ovr;
 }
-static int deck_on(void) { return !eng_deck_off && (eng_tempo != 100 || eng_vinyl); }   /* (an RSID ignores it) */
+static int deck_on(void) { return !eng_deck_locked() && (eng_tempo != 100 || eng_vinyl); }   /* (an RSID on one core ignores it) */
 static int remixed(void) { return voice_remixed(0) || voice_remixed(1) || voice_remixed(2) || filter_remixed() || deck_on(); }
 static uint32_t remix_sig(void)             /* what the top bar shows of it */
 {
@@ -929,8 +1065,11 @@ static uint16_t mix565(uint16_t a, uint16_t b, uint32_t q8);
 #define SCROLL_MS_PX 50u
 static int32_t scroll_px(int32_t over)
 {
-    uint32_t run = (uint32_t)over * SCROLL_MS_PX, t = (plat_ms() - ui.scroll_t0) % (2u * SCROLL_HOLD + run);
-    if (over <= 0 || t < SCROLL_HOLD) return 0;
+    uint32_t run, t;
+    if (over <= 0) return 0;                /* (before the remainder: 80 pixels to spare made it one by 0) */
+    run = (uint32_t)over * SCROLL_MS_PX;
+    t = (plat_ms() - ui.scroll_t0) % (2u * SCROLL_HOLD + run);
+    if (t < SCROLL_HOLD) return 0;
     return t < SCROLL_HOLD + run ? (int32_t)((t - SCROLL_HOLD) / SCROLL_MS_PX) : over;
 }
 
@@ -996,7 +1135,14 @@ static void draw_top(void)                  /* rows 0 .. 35 */
                 int32_t w = text_w(&FONT_XS, "REMIX"), rx0 = left - 8 - w;
                 cv_rect(rx0 - 3, 3, w + 6, 13, C_RMX);   /* (the letters: rows 5 .. 13, as the symbol) */
                 cv_text(rx0, 2, &FONT_XS, "REMIX", C_BLACK);
-                lim = rx0 - 3 - 8;
+                lim = left = rx0 - 3;
+                lim -= 8;
+            }
+            if (ui.mutes) {                 /* GLO + EDIT: the top row mutes */
+                int32_t w = text_w(&FONT_XS, "MUTES"), mx0 = left - 8 - w;
+                cv_rect(mx0 - 3, 3, w + 6, 13, C_AMB);
+                cv_text(mx0, 2, &FONT_XS, "MUTES", C_BLACK);
+                lim = mx0 - 3 - 8;
             }
             ui_hvsc_str(b, nm, 32);         /* the title up to them, scrolled when longer */
             draw_scrolled(6, lim, 2, &FONT_B, b, C_HI);
@@ -1014,7 +1160,7 @@ static void draw_top(void)                  /* rows 0 .. 35 */
             if (len && ui.subsong <= nlen && len[ui.subsong - 1]) { ui_cat(t, "/"); ui_time(t + ui_strlen(t), len[ui.subsong - 1]); }
             rx0 = 240 - 6 - text_w(&FONT_XS, t);
             cv_text(rx0, 20, &FONT_XS, t, eng_playing ? C_WHITE : C_GRAY);
-            if (set.output && !eng_deck_off) {   /* ASID or BOTH, left of the time (an RSID: neither) */
+            if (set.output && !no_out_text()) {   /* ASID or BOTH, left of the time (an RSID: neither; a 2SID tune: CLK) */
                 const char *o = set.output == ENG_OUT_CLOCK ? (eng_clk_on ? "CLK" : "") : OUT_TAG[set.output < 4 ? set.output : 0];
                 rx0 -= 6 + text_w(&FONT_XS, o);
                 cv_text(rx0, 20, &FONT_XS, o, C_AMB);
@@ -1114,6 +1260,11 @@ static void draw_list(void)                 /* rows 36 .. 215: the songs, under 
                     if (st <= nlen && len[st - 1]) ui_time(t, len[st - 1]);
                 }
                 if (t[0]) { lw = text_w(&FONT_XS, t); cv_text(240 - 6 - lw, y + 3, &FONT_XS, t, selected ? C_GRAY : C_DIM); }
+                if (song_two_sids(k)) {                 /* a 2SID tune: tagged before the length */
+                    int tw = text_w(&FONT_XS, "2SID");
+                    lw += tw + 6;
+                    cv_text(240 - 6 - lw, y + 3, &FONT_XS, "2SID", selected ? C_HI : C_GRAY);
+                }
                 ui_hvsc_str(b, nm, PSID_STR_LEN);
                 if (text_w(&FONT_S, b) > 214 - lw - 6) { int n = 32; while (n > 0 && text_w(&FONT_S, b) > 214 - lw - 6) b[--n] = 0; }
                 cv_text(22, y + 1, &FONT_S, b, selected || k == ui.cur ? C_WHITE : C_GRAY);
@@ -1149,25 +1300,33 @@ static void draw_list(void)                 /* rows 36 .. 215: the songs, under 
 #define SCOPE_FIT 29500                     /* the swing fitted, of the half box's 32767 */
 #define SCOPE_GAIN_MAX (48 * 256)
 #define SCOPE_SPREAD 4
-static int32_t scope_avg[3], scope_gain_q8[3] = {16 * 256, 16 * 256, 16 * 256}, scope_hold[3];
+#define NSCOPE 6                            /* a scope each voice of two SIDs: s = 3 * SID + voice */
+static int32_t scope_avg[NSCOPE], scope_gain_q8[NSCOPE] = {16 * 256, 16 * 256, 16 * 256, 16 * 256, 16 * 256, 16 * 256},
+               scope_hold[NSCOPE];
+static uint32_t scope_len = ENG_SCOPE_N;    /* eng_scope_len, as this frame draws it (scope_scale) */
+static int scope_nsid(void) { return scope_len < ENG_SCOPE_N ? 2 : 1; }
+#define SCOPE_AT(s, k) (eng_scope[(s) % 3][((s) / 3) * scope_len + (k)])   /* scope s's ring, slot k */
 static void scope_scale(void)
 {
-    int v, i;
+    int v, i, ns, len;
+    scope_len = eng_scope_len;
+    ns = 3 * scope_nsid();
+    len = (int)scope_len;
     int32_t loud = 0;
-    for (v = 0; v < 3; v++) {
+    for (v = 0; v < ns; v++) {
         int32_t sum = 0, lo = 32767, hi = -32768, avg, dev;
-        for (i = 0; i < (int)ENG_SCOPE_N; i++) {
-            int32_t s = eng_scope[v][i];
+        for (i = 0; i < len; i++) {
+            int32_t s = SCOPE_AT(v, i);
             sum += s;
             if (s < lo) lo = s;
             if (s > hi) hi = s;
         }
-        avg = sum / (int32_t)ENG_SCOPE_N;
+        avg = sum / len;
         scope_avg[v] += (avg - scope_avg[v]) / 4;
         dev = hi - scope_avg[v] > scope_avg[v] - lo ? hi - scope_avg[v] : scope_avg[v] - lo;
         if (dev > scope_hold[v]) scope_hold[v] = dev;
         else scope_hold[v] -= scope_hold[v] / 64;
-        if (!rx.v[v].mute && scope_hold[v] > loud) loud = scope_hold[v];
+        if (!rxs[v / 3].v[v % 3].mute && scope_hold[v] > loud) loud = scope_hold[v];
     }
     if (!eng_scope_stems) return;           /* (the voice before the filter: as it is) */
     for (v = 0; v < 3; v++) {
@@ -1196,21 +1355,23 @@ static void scope_scale(void)
 #define SCOPE_WIN (ENG_RATE / 100)         /* 10 ms */
 #define SCOPE_MIN_Q1 3                      /* at least 1.5 periods (in halves) */
 #define SCOPE_MAX_PER 8                     /* at most 8 periods */
-static uint32_t scope_trig[3];              /* the last trigger, in eng_scope_n's samples (Q8) */
-static uint8_t scope_trig_ok[3];
+static uint32_t scope_trig[NSCOPE];         /* the last trigger, in eng_scope_n's samples (Q8) */
+static uint8_t scope_trig_ok[NSCOPE];
 #define SCOPE_COLS 96                       /* the scope's width: the shape kept for the correlation */
-static int16_t scope_prof[3][SCOPE_COLS];   /* the last frame's columns (means, centred, / 32) */
-static int32_t scope_prof_per[3];           /* the period they were drawn at, 0: none */
+static int16_t scope_prof[NSCOPE][SCOPE_COLS] SIDJ_POOL;   /* the last frame's columns (means, centred, / 32) */
+static int32_t scope_prof_per[NSCOPE];      /* the period they were drawn at, 0: none */
 static int32_t scope_pre[ENG_SCOPE_N + 1] SIDJ_POOL;   /* prefix sums over the trigger's search and the window */
-static void draw_scope(int x, int y, int w, int h, int v)
+static void draw_scope(int x, int y, int w, int h, int si)   /* si: the scope, 3 * SID + voice */
 {
-    const int32_t N = (int32_t)ENG_SCOPE_N, half = h / 2 - 1;
-    uint32_t total = eng_scope_n, wp = total % ENG_SCOPE_N, f = sid_freq(rx.out, v);
+    const int32_t N = (int32_t)scope_len, half = h / 2 - 1;
+    const int v = si % 3;                   /* (the voice: its colours) */
+    const remix_t *rr = &rxs[si / 3];
+    uint32_t total = eng_scope_n, wp = total % (uint32_t)N, f = sid_freq(rr->out, v);
     uint32_t clk = eng_ntsc ? C64_NTSC_HZ : C64_PAL_HZ, base = total - (uint32_t)N;   /* sample k is base + k */
-    int32_t per_q8 = 0, per = 0, win, start_q8, i, lo, mid = y + h / 2, avg = scope_avg[v];
-    int32_t g = eng_scope_stems ? scope_gain_q8[v] : 256, off = eng_scope_stems ? avg : 0, py = 0;
-#define SC(k) ((int32_t)eng_scope[v][(wp + (uint32_t)(k)) % ENG_SCOPE_N])   /* k = 0 the oldest */
-    if (f && (rx.out[SID_ADDR_VOICE(v) + SID_ADDR_CTRL] & SID_CTRL_WAVES) != SID_CTRL_NOISE) {
+    int32_t per_q8 = 0, per = 0, win, start_q8, i, lo, mid = y + h / 2, avg = scope_avg[si];
+    int32_t g = eng_scope_stems ? scope_gain_q8[si] : 256, off = eng_scope_stems ? avg : 0, py = 0;
+#define SC(k) ((int32_t)SCOPE_AT(si, (wp + (uint32_t)(k)) % (uint32_t)N))   /* k = 0 the oldest */
+    if (f && (rr->out[SID_ADDR_VOICE(v) + SID_ADDR_CTRL] & SID_CTRL_WAVES) != SID_CTRL_NOISE) {
         uint32_t hz_q4 = (f * (clk >> 10)) >> 10;           /* f * clock / 2^24, in 1/16 Hz */
         if (hz_q4) { per_q8 = (int32_t)(ENG_RATE * 16u * 256u / hz_q4); per = per_q8 >> 8; }
     }
@@ -1222,16 +1383,16 @@ static void draw_scope(int x, int y, int w, int h, int v)
     if (win < w) win = w;
     if (win > N / 2) win = N / 2;           /* room before it for the trigger's search */
     start_q8 = (N - win) << 8;
-    scope_trig_ok[v] = scope_trig_ok[v] && per;
+    scope_trig_ok[si] = scope_trig_ok[si] && per;
     if (per && per < N - win) {             /* the trigger: in the period before the window's end */
-        int32_t k, from = N - win - per, lowest = from, hys = scope_hold[v] / 8, armed = 0;
+        int32_t k, from = N - win - per, lowest = from, hys = scope_hold[si] / 8, armed = 0;
         int32_t best = -1, best_d = per_q8 / 3, first = -1;
         uint32_t pred = 0;
         if (hys < 32) hys = 32;
-        if (scope_trig_ok[v]) {             /* where the last trigger's point of the wave is now */
+        if (scope_trig_ok[si]) {             /* where the last trigger's point of the wave is now */
             uint32_t at = (base + (uint32_t)(N - win - per / 2)) << 8;   /* the search's middle */
-            uint32_t m = (at - scope_trig[v] + (uint32_t)per_q8 / 2) / (uint32_t)per_q8;
-            pred = scope_trig[v] + m * (uint32_t)per_q8;
+            uint32_t m = (at - scope_trig[si] + (uint32_t)per_q8 / 2) / (uint32_t)per_q8;
+            pred = scope_trig[si] + m * (uint32_t)per_q8;
         }
         for (k = from; k < N - win; k++) if (SC(k) < SC(lowest)) lowest = k;
         for (k = from; k <= N - win; k++) {
@@ -1241,7 +1402,7 @@ static void draw_scope(int x, int y, int w, int h, int v)
                 int32_t c = ((k - 1) << 8) + (s1 != s0 ? (avg - s0) * 256 / (s1 - s0) : 0);   /* Q8 */
                 armed = 0;
                 if (first < 0 && k > lowest) first = c;
-                if (scope_trig_ok[v]) {
+                if (scope_trig_ok[si]) {
                     int32_t dd = (int32_t)(((base << 8) + (uint32_t)c) - pred);
                     if (dd < 0) dd = -dd;
                     if (dd < best_d) { best_d = dd; best = c; }
@@ -1251,20 +1412,20 @@ static void draw_scope(int x, int y, int w, int h, int v)
         if (best < 0) best = first;
         if (best >= 0) {
             start_q8 = best;
-            scope_trig[v] = (base << 8) + (uint32_t)best;
-            scope_trig_ok[v] = 1;
-        } else scope_trig_ok[v] = 0;
+            scope_trig[si] = (base << 8) + (uint32_t)best;
+            scope_trig_ok[si] = 1;
+        } else scope_trig_ok[si] = 0;
         /* the shape's correlation: with the last frame's columns at the same period (a note held, its
          * shape changing under a filter sweep or a pulse width), the start within the period where
          * this frame's columns match them best; an edge trigger cannot hold a shape whose edges
          * change, this does. The columns' means from prefix sums: each candidate costs w products. */
-        if (w == SCOPE_COLS && scope_prof_per[v] && per_q8 / 8 > (scope_prof_per[v] > per_q8 ? scope_prof_per[v] - per_q8 :
-                                                              per_q8 - scope_prof_per[v])) {
+        if (w == SCOPE_COLS && scope_prof_per[si] && per_q8 / 8 > (scope_prof_per[si] > per_q8 ? scope_prof_per[si] - per_q8 :
+                                                              per_q8 - scope_prof_per[si])) {
             /* (within 12 %: a vibrato or a slide; the columns follow the period, so the shape compares) */
             static int32_t score[257] SIDJ_POOL;
             int32_t n = win + per, c, step = (per + 255) / 256, cand, bestc = -1, nc = 0, j;   /* <= 256 candidates */
             int32_t bests = 0;
-            if (n > (int32_t)ENG_SCOPE_N) n = (int32_t)ENG_SCOPE_N;   /* (from >= 0 holds it to N anyway) */
+            if (n > N) n = N;               /* (from >= 0 holds it to N anyway) */
             scope_pre[0] = 0;
             for (k = 0; k < n; k++) scope_pre[k + 1] = scope_pre[k] + (SC(from + k) - avg);
             for (cand = 0; cand < per && nc < 257; cand += step) {   /* one period: each point of the wave once */
@@ -1273,12 +1434,12 @@ static void draw_scope(int x, int y, int w, int h, int v)
                     int32_t a = cand + c * win / SCOPE_COLS, b = cand + (c + 1) * win / SCOPE_COLS, m;
                     if (b <= a) b = a + 1;
                     m = (scope_pre[b] - scope_pre[a]) / (b - a) / 32;
-                    sc += m * scope_prof[v][c];
+                    sc += m * scope_prof[si][c];
                 }
                 score[nc++] = sc;
                 if (bestc < 0 || sc > bests) { bests = sc; bestc = cand; }
             }
-            if (bestc >= 0 && bests > 0 && scope_trig_ok[v]) {   /* near-ties (a resonant wave matches
+            if (bestc >= 0 && bests > 0 && scope_trig_ok[si]) {   /* near-ties (a resonant wave matches
                                                                   * about as well half a period on): the
                                                                   * one nearest the prediction */
                 int32_t bd = 0x7fffffff;
@@ -1300,13 +1461,13 @@ static void draw_scope(int x, int y, int w, int h, int v)
                     if (frac < -128) frac = -128;
                     start_q8 += frac * step;
                 }
-                scope_trig[v] = (base << 8) + (uint32_t)start_q8;
-                scope_trig_ok[v] = 1;
+                scope_trig[si] = (base << 8) + (uint32_t)start_q8;
+                scope_trig_ok[si] = 1;
             }
         }
     }
     cv_rect(x, mid, w, 1, C_LINE);
-    scope_prof_per[v] = 0;
+    scope_prof_per[si] = 0;
     if (w == SCOPE_COLS && per) {           /* this frame's shape, for the next frame's correlation */
         for (i = 0; i < SCOPE_COLS; i++) {
             int32_t k0 = (start_q8 + i * win * 256 / w) >> 8, k1 = (start_q8 + (i + 1) * win * 256 / w) >> 8, k, sum = 0;
@@ -1314,11 +1475,11 @@ static void draw_scope(int x, int y, int w, int h, int v)
             if (k1 > N) k1 = N;
             if (k0 >= k1) k0 = k1 - 1;
             for (k = k0; k < k1; k++) sum += SC(k) - avg;
-            scope_prof[v][i] = (int16_t)(sum / (k1 - k0) / 32);
+            scope_prof[si][i] = (int16_t)(sum / (k1 - k0) / 32);
         }
-        scope_prof_per[v] = per_q8;
+        scope_prof_per[si] = per_q8;
     }
-    if (rx.v[v].mute) return;               /* muted: the null line only (the voice's DC still moves) */
+    if (rr->v[v].mute) return;              /* muted: the null line only (the voice's DC still moves) */
     for (i = 0; i < w; i++) {
         int32_t k0 = (start_q8 + i * win * 256 / w) >> 8, k1 = (start_q8 + (i + 1) * win * 256 / w) >> 8, k, hi, yh, yl, yf, yl2;
         if (k1 <= k0) k1 = k0 + 1;
@@ -1340,13 +1501,56 @@ static void draw_scope(int x, int y, int w, int h, int v)
 #undef SC
 }
 
+static void voice_tag(int v, int y)         /* the voice's number (filled when selected, white when remixed) and what
+                                             * is remixed on it, three letters under it: the selected SID's */
+{
+    const rx_voice_t *x = &rx.v[v];
+    int selected = v == ui.voice, held = v == ui.voice_held, rmx = voice_remixed(v);
+    char b[2];
+    b[0] = (char)('1' + v); b[1] = 0;
+    if (selected || held) {
+        if (rmx) { cv_rect(0, y + 0, 18, 19, C_RMX); cv_rect(1, y + 1, 16, 17, C_BLACK); }
+        cv_rect(2, y + 2, 14, 15, held ? C_WHITE : vc_line[v]); cv_text(5, y + 2, &FONT_XS, b, C_BLACK);
+    } else {
+        cv_rect(2, y + 2, 14, 15, rmx ? C_RMX : C_LINE); cv_rect(3, y + 3, 12, 13, C_BLACK);
+        cv_text(5, y + 2, &FONT_XS, b, rmx ? C_RMX : C_GRAY);
+    }
+    if (x->mute) cv_text(0, y + 20, &FONT_XS, "MUT", C_RMX);
+    else if (x->key_on) cv_text(0, y + 20, &FONT_XS, "KEY", C_RMX);
+    else if (x->shift_on) cv_text(0, y + 20, &FONT_XS, "TRN", C_RMX);
+    else if (x->oct || x->fine) cv_text(0, y + 20, &FONT_XS, "PIT", C_RMX);
+    else if (x->lfo_target != RX_LFO_OFF && x->lfo_depth) cv_text(0, y + 20, &FONT_XS, "LFO", C_RMX);
+}
+
+/* a 2SID tune: each row a voice of SID 1, then the same voice of SID 2; the scopes alone (no note, waveform or
+ * envelope: no room). The selected SID's column marked (EDIT switches it); SID 2 silent when the second core went */
+static void draw_voices2(void)
+{
+    int v, c;
+    cv_begin(240, 144, C_BLACK);
+    for (v = 0; v < 3; v++) {
+        int y = v * 48;
+        cv_rect(0, y + 47, 240, 1, C_LINE);
+        voice_tag(v, y);
+        for (c = 0; c < 2; c++) {
+            int x = 24 + c * 112;
+            if (sid_sel(c)) cv_rect(x - 4, y + 2, 2, 44, C_HI);
+            draw_scope(x, y + 1, 96, 46, 3 * c + v);
+            if (v == 0) cv_text(x + 2, y + 1, &FONT_XS, c ? (eng_sid2_off ? "SID2 OFF" : "SID2") : "SID1",
+                                sid_sel(c) ? C_HI : C_DIM);
+        }
+    }
+    cv_blit(0, 36);
+}
+
 static void draw_voices(void)               /* rows 36 .. 179: three rows of 48 */
 {
     int v;
     scope_scale();
+    if (scope_nsid() == 2) { draw_voices2(); return; }
     cv_begin(240, 144, C_BLACK);
     for (v = 0; v < 3; v++) {
-        int y = v * 48, selected = v == ui.voice, held = v == ui.voice_held;
+        int y = v * 48;
         const rx_voice_t *x = &rx.v[v];
         const uint8_t *r = rx.out + SID_ADDR_VOICE(v);
         uint8_t ctrl = r[SID_ADDR_CTRL], ad = r[SID_ADDR_AD], sr = r[SID_ADDR_SR];
@@ -1354,23 +1558,7 @@ static void draw_voices(void)               /* rows 36 .. 179: three rows of 48 
         int env = (int)eng_sid[0].voice[v].envelope.envelope_counter, gate = ctrl & SID_CTRL_GATE, i;
         char b[8];
         cv_rect(0, y + 47, 240, 1, C_LINE);
-        b[0] = (char)('1' + v); b[1] = 0;
-        {                                   /* the number: filled when selected; white when remixed */
-            int rmx = voice_remixed(v);
-            if (selected || held) {
-                if (rmx) { cv_rect(0, y + 0, 18, 19, C_RMX); cv_rect(1, y + 1, 16, 17, C_BLACK); }
-                cv_rect(2, y + 2, 14, 15, held ? C_WHITE : vc_line[v]); cv_text(5, y + 2, &FONT_XS, b, C_BLACK);
-            } else {
-                cv_rect(2, y + 2, 14, 15, rmx ? C_RMX : C_LINE); cv_rect(3, y + 3, 12, 13, C_BLACK);
-                cv_text(5, y + 2, &FONT_XS, b, rmx ? C_RMX : C_GRAY);
-            }
-        }
-        /* what is remixed on the voice, three letters under the number, clear of the scope */
-        if (x->mute) cv_text(0, y + 20, &FONT_XS, "MUT", C_RMX);
-        else if (x->key_on) cv_text(0, y + 20, &FONT_XS, "KEY", C_RMX);
-        else if (x->shift_on) cv_text(0, y + 20, &FONT_XS, "TRN", C_RMX);
-        else if (x->oct || x->fine) cv_text(0, y + 20, &FONT_XS, "PIT", C_RMX);
-        else if (x->lfo_target != RX_LFO_OFF && x->lfo_depth) cv_text(0, y + 20, &FONT_XS, "LFO", C_RMX);
+        voice_tag(v, y);
         draw_scope(24, y + 1, 96, 46, v);
         /* note, waveform */
         note_text(b, note_of_freq(freq));
@@ -1409,10 +1597,11 @@ static void draw_voices(void)               /* rows 36 .. 179: three rows of 48 
     cv_blit(0, 36);
 }
 
-static int ui_cut_changed(void)
+static int cut_changed(const remix_t *r)
 {
-    return rx.cutoff_mode == RX_CUT_OFFSET ? rx.cutoff_off != 0 : rx.cutoff_scale != RX_CUTOFF_ONE;
+    return r->cutoff_mode == RX_CUT_OFFSET ? r->cutoff_off != 0 : r->cutoff_scale != RX_CUTOFF_ONE;
 }
+static int ui_cut_changed(void) { return cut_changed(&rx); }
 static void ui_cut_text(char *b)            /* "x1.25" or "+64" */
 {
     if (rx.cutoff_mode == RX_CUT_SCALE) { ui_scale(b, rx.cutoff_scale); return; }
@@ -1428,8 +1617,48 @@ static void label_block(int x, int y, const char *s, int remixed)   /* a label; 
     } else cv_text(x, y, &FONT_XS, s, C_GRAY);
 }
 
+/* a 2SID tune: each SID's filter and volume under its scopes, a half each (x0: 0 or 120), the selected one
+ * marked. Row 1 the cutoff (C) and the volume (V); row 2 the resonance (R), the type (L B H) and the routing (1 2 3);
+ * 3OFF has no room here. Remixed as on one SID: gold */
+static void draw_filter_half(const remix_t *r, int x0, int selected)
+{
+    uint32_t cut = sid_fc(r->out), res = r->out[SID_ADDR_RES_FILT] >> SID_FILT_RES_SHIFT, mode = r->out[SID_ADDR_MODE_VOL];
+    uint8_t route = r->out[SID_ADDR_RES_FILT] & SID_FILT_VOICES;
+    int cc = cut_changed(r), i, x = x0 + 4;
+    char b[8];
+    label_block(x, 2, "C", cc);             /* the cutoff */
+    cv_rect(x + 11, 4, 49, 7, C_LINE);
+    cv_rect(x + 11, 4, (int)(cut * 49u / (SID_FC_MAX + 1u)), 7, cc ? C_RMX : C_HI);
+    ui_num(b, (int)cut);
+    cv_text(x + 63, 2, &FONT_XS, b, cc ? C_RMX : C_DIM);
+    cv_text(x + 89, 2, &FONT_XS, "V", C_GRAY);
+    ui_num(b, mode & SID_MODE_VOL);
+    cv_text(x + 97, 2, &FONT_XS, b, C_HI);
+    label_block(x, 19, "R", r->res_off != 0);   /* the resonance, a bar as the cutoff's (no room for 15 steps) */
+    cv_rect(x + 11, 22, 30, 7, C_LINE);
+    cv_rect(x + 11, 22, (int)(res * 30u / SID_NIBBLE_MAX), 7, r->res_off ? C_RMX : C_HI);
+    badge(x + 46, 19, "L", mode & SID_MODE_LP, 10);
+    badge(x + 57, 19, "B", mode & SID_MODE_BP, 10);
+    badge(x + 68, 19, "H", mode & SID_MODE_HP, 10);
+    if (r->fmode_ovr) cv_rect(x + 46, 33, 32, 1, C_RMX);
+    for (i = 0; i < 3; i++) {
+        b[0] = (char)('1' + i); b[1] = 0; badge(x + 83 + i * 11, 19, b, route & (1 << i), 10);
+        if (r->v[i].filt_ovr) cv_rect(x + 83 + i * 11, 33, 10, 1, C_RMX);
+    }
+    cv_rect(x0, 35, 119, 1, selected ? C_HI : C_LINE);   /* the selected SID: its half underlined */
+}
+
 static void draw_filter(void)               /* rows 180 .. 215 */
 {
+    if (two_sids()) {
+        cv_begin(240, 36, C_BLACK);
+        draw_filter_half(&rxs[0], 0, sid_sel(0));
+        draw_filter_half(&rxs[1], 120, sid_sel(1));
+        cv_rect(119, 2, 1, 32, C_LINE);
+        cv_blit(0, 180);
+        return;
+    }
+    {
     uint32_t cut = sid_fc(rx.out), res = rx.out[SID_ADDR_RES_FILT] >> SID_FILT_RES_SHIFT, mode = rx.out[SID_ADDR_MODE_VOL];
     uint8_t route = rx.out[SID_ADDR_RES_FILT] & SID_FILT_VOICES;
     char b[16];
@@ -1457,6 +1686,7 @@ static void draw_filter(void)               /* rows 180 .. 215 */
     cv_text(222, 2, &FONT_XS, b, C_HI);
     cv_rect(0, 35, 240, 1, C_LINE);
     cv_blit(0, 180);
+    }
 }
 
 static int st_tag(int x, const char *name)  /* the status line: the page, inverted (dark on a light block) */
@@ -1472,7 +1702,9 @@ static struct { uint8_t n, off; int8_t knob[ST_CAP]; char lab[ST_CAP][16], val[S
 static int clk_bpm_shown(void);
 static uint32_t sp_ctx(void)                /* what the fields belong to: the screen, page, voice, the clock's fields */
 {
-    return (uint32_t)ui.mode | (uint32_t)ui.page << 2 | (uint32_t)ui.voice << 5 | (uint32_t)clk_bpm_shown() << 7 | 1u << 8;
+    return (uint32_t)ui.mode | (uint32_t)ui.page << 2 | (uint32_t)ui.voice << 5 | (uint32_t)clk_bpm_shown() << 7 | 1u << 8 |
+           (uint32_t)(eng_rsel & 3) << 9 | (uint32_t)ui.mutes << 11;   /* (the SID a 2SID tune's remix shows: its page read
+                                             * again; the top row's mutes) */
 }
 static void st_cap_add(int knob, const char *label, const char *value)
 {
@@ -1543,7 +1775,7 @@ static void draw_status(void)               /* rows 216 .. 239 */
             ui_num(t, ad & 15); px = st_kfield(px, 2, "D", t, (x->adsr_ovr & RX_ADSR_D) ? C_RMX : C_GRAY);
             ui_num(t, sr >> 4); px = st_kfield(px, 3, "S", t, (x->adsr_ovr & RX_ADSR_S) ? C_RMX : C_GRAY);
             ui_num(t, sr & 15); px = st_kfield(px, 4, "R", t, (x->adsr_ovr & RX_ADSR_R) ? C_RMX : C_GRAY);
-        } else if (ui.page == PG_LFO && eng_deck_off) {
+        } else if (ui.page == PG_LFO && eng_deck_locked()) {
             px = st_field(px, 0, "RSID: NO LFO", C_DIM);
         } else if (ui.page == PG_LFO) {
             int on = x->lfo_target != RX_LFO_OFF && x->lfo_depth;
@@ -1558,7 +1790,7 @@ static void draw_status(void)               /* rows 216 .. 239 */
             ui_num(t, x->lfo_depth); ui_cat(t, "%"); px = st_kfield(px, 2, 0, t, c);
             px = st_kfield(px, 3, 0, LFO_TGT_NAME[x->lfo_target < RX_LFO_NTARGET ? x->lfo_target : 0], c);
             px = st_kfield(px, 4, 0, LFO_SHAPE_NAME[x->lfo_shape < RX_LFO_NSHAPE ? x->lfo_shape : 0], c);
-        } else if (ui.page == PG_GLO && eng_deck_off) {
+        } else if (ui.page == PG_GLO && eng_deck_locked()) {
             px = st_field(px, 0, "RSID: 100%, NO FADER", C_DIM);
         } else if (ui.page == PG_GLO) {
             int v = eng_vinyl, a = v < 0 ? -v : v;
@@ -1607,7 +1839,7 @@ static uint32_t ui_btn_live(void)
     if (ui.mode != UI_PLAYER) return BTN_SONGS;
     if (ui.voice_held >= 0) return BTN_WAVES | BTN(B_REC) | BTN_VOICES;
     if (held & BTN(B_SEL)) return BTN_VOICES | BTN(B_SEL) | BTN(B_LFO) | BTN(B_EDIT) | BTN(B_GLO) | BTN(B_OCTDN) | BTN(B_OCTUP);
-    return ((1u << NB) - 1u) & ~BTN(B_EDIT);
+    return ((1u << NB) - 1u) & ~(two_sids() ? 0u : BTN(B_EDIT));   /* (EDIT: a 2SID tune's SID 1 / SID 2) */
 }
 
 static void ui_leds(void)
@@ -1619,7 +1851,11 @@ static void ui_leds(void)
     if (ui.mode == UI_PLAYER) {
         uint32_t held = plat_buttons();
         b |= 1u << VOICE_BTN[ui.voice];
-        if ((held & (1u << B_SEL)) && ui.voice_held < 0) {     /* SEL held: the routing and the filter type */
+        if (ui.mutes) {                     /* the top row's mutes: a channel lit while it sounds */
+            int n = two_sids() ? 6 : 3;
+            for (i = 0; i < n; i++) if (!rxs[i / 3].v[i % 3].mute) b |= 1u << WAVE_BTN[i];
+            if (rx.v[ui.voice_held >= 0 ? ui.voice_held : ui.voice].mute) b |= 1u << B_REC;
+        } else if ((held & (1u << B_SEL)) && ui.voice_held < 0) {     /* SEL held: the routing and the filter type */
             b &= ~(1u << VOICE_BTN[ui.voice]);
             for (i = 0; i < 3; i++) if (rx.out[SID_ADDR_RES_FILT] & (1 << i)) b |= 1u << VOICE_BTN[i];
             if (rx.out[SID_ADDR_MODE_VOL] & SID_MODE_LP) b |= 1u << B_LFO;
@@ -1981,6 +2217,7 @@ static void sp_player(void)                 /* the player's top lines */
 static void sp_page(void)                   /* the page and its values */
 {
     if (ui.mode == UI_SONGS) { sp_fields(); return; }
+    if (ui.mutes) sp_add("MUTES, ");
     sp_add("PAGE "); sp_add(PG_NAME[ui.page]);
     if (ui.page == PG_FX || ui.page == PG_ENV || ui.page == PG_LFO) { sp_add(", VOICE "); sp_num(ui.voice + 1); }
     sp_add(". ");
@@ -2089,6 +2326,8 @@ static void speak(uint32_t now)
         goto keep;
     }
     sp_buf[0] = 0;                          /* the remix's switches (a solo, a waveform: even with a voice chosen at once) */
+    if ((ctx ^ sp.ctx) & 1u << 9) { memcpy(sp.vs, vs, sizeof vs); memcpy(sp.fm, fm, sizeof fm); }   /* another SID: its
+                                             * switches are not changes (its page is read below) */
     for (v = 0; v < RX_NV; v++) if (memcmp(vs[v], sp.vs[v], 7)) sp_voice_change(v, sp.vs[v], vs[v]);
     if (memcmp(fm, sp.fm, 2)) {
         static const char *const FN[3] = {"LOW-PASS", "BAND-PASS", "HIGH-PASS"};
@@ -2212,7 +2451,7 @@ static void ui_frame(void)                  /* ~60 times a second */
     if (ui.load_wait && !eng_file.pending) {
         ui.load_wait = 0;
         ui.detecting = 0;
-        if (!eng_load_rc && set.output && eng_deck_off) ui_warn(set.output == ENG_OUT_CLOCK ? "RSID: NO MIDI CLOCK" : "RSID: NO ASID, EMULATED SID ONLY", 0);
+        if (!eng_load_rc && no_out_text()) ui_warn(no_out_text(), 0);
         else if (!eng_load_rc && set.output == ENG_OUT_CLOCK && eng_clk_tried) {   /* the beat the load found (a paused
                                              * load looks at its first PLAY) */
             char b[36] = "MIDI CLOCK: ";
@@ -2221,7 +2460,9 @@ static void ui_frame(void)                  /* ~60 times a second */
                 if (!eng_clk_manual) cs_found(ui.cur, ui.subsong);   /* (its next load: no look) */
             } else ui_warn("NO TEMPO FOUND: SET ONE WITH GLO K4", 0);
         }
-        if (eng_load_rc) { ui.cur = -1; ui_warn(eng_load_rc == -5 ? "BASIC TUNE: NOT SUPPORTED" : eng_load_rc == -6 ? "2SID / 3SID TUNE: NOT SUPPORTED" : "CANNOT PLAY THIS FILE", 0); }
+        if (eng_load_rc) { ui.cur = -1; ui_warn(eng_load_rc == -5 ? "BASIC TUNE: NOT SUPPORTED" : eng_load_rc == -6 ? "3SID OR 2SID RSID: NOT SUPPORTED" :
+                                                     eng_load_rc == -7 ? "2SID: NEEDS THE SECOND CORE" :
+                                                     eng_load_rc == -8 ? "2SID: READS ITS SID BACK, NOT SUPPORTED" : "CANNOT PLAY THIS FILE", 0); }
         ui.dirty_top = ui.dirty_list = 1;
     }
     ui_song_end(0);
@@ -2252,3 +2493,4 @@ static void songs_changed(void)
     ui.file_k = -1;
     ui.dirty_top = ui.dirty_list = 1;
 }
+#undef rx

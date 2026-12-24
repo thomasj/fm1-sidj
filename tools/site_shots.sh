@@ -9,6 +9,8 @@
 #   both.png       Wizball, out to the emulated SID and ASID at once
 #   transpose.png  The Last Ninja, the keys transposing it five semitones down (the status line
 #                  says so)
+#   twosid.png     Double, a 2SID tune: both SIDs' voices, EDIT on SID 1 + 2, voice 1 an octave up on both
+#                  (a run of its own: two cores, the simulator's pipeline)
 #   remix-4x.png   the hero, 4x with square pixels: the page rotates it, and a rotated 240-pixel
 #                  image enlarged by the browser looks rough
 # The list is grouped by composer (each group in the order added) and keeps the selected song in
@@ -48,11 +50,13 @@ turn K2 1
 wait ${HERO_WAIT:-1150}
 shot remix.png
 turn SELECT -2
+tap PLAY
 turn ALGO 2
 wait ${BOTH_MS:-22000}
 shot both.png
 turn ALGO 1
 turn SELECT -2
+tap PLAY
 wait ${NINJA_MS:-56400}
 press FX
 tap OCT-
@@ -98,12 +102,34 @@ wait 2500
 shot songs.png
 SCN
 build/host/sidj_host "$out/songs.in" "$out" > "$out/songs.log"
+# a 2SID tune: SID 1 + 2 remixed
+{ echo "pipe 1"; .venv/bin/python3 - "$H" <<'PY'
+import sys
+sys.path.insert(0, "tools")
+import fm1_sid
+f = sys.argv[1] + "/MUSICIANS/J/JVD/Double_2SID.sid"
+print("sid", f, *fm1_sid.Songlengths(sys.argv[1]).lookup(open(f, "rb").read())[1])
+PY
+} > "$out/twosid.in"
+cat >> "$out/twosid.in" <<SCN
+tap PLAY
+wait ${TWOSID_MS:-27000}
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap FX
+turn K2 1
+wait 1500
+shot twosid.png
+SCN
+build/host/sidj_host "$out/twosid.in" "$out" > "$out/twosid.log"
 .venv/bin/python3 - "$out" <<'PY'
 import sys
 from PIL import Image
 src = sys.argv[1]
-for f in ("songs", "remix", "both", "transpose"):        # the simulator's PNGs, compressed
+for f in ("songs", "remix", "both", "transpose", "twosid"):        # the simulator's PNGs, compressed
     Image.open(f"{src}/{f}.png").save(f"web/site/img/{f}.png", optimize=True)
 Image.open(f"{src}/remix.png").resize((960, 960), Image.NEAREST).save("web/site/img/remix-4x.png", optimize=True)
 PY
-echo "web/site/img: songs.png remix.png both.png transpose.png remix-4x.png"
+echo "web/site/img: songs.png remix.png both.png transpose.png twosid.png remix-4x.png"

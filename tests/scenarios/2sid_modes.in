@@ -1,0 +1,158 @@
+# a 2SID tune (@SID3@): EDIT's third step, SID 1 + 2: a change to SID 1, SID 2 set the same (the keys too); the
+# top row's mutes (GLO + EDIT): a channel each, SID 1's voices on FX SEL ENV and SID 2's on LFO EDIT GLO, REC held
+# solos one over both SIDs; GLO + EDIT again: off, the mute its first button made undone
+pipe 1
+sid @SID3@ 3000
+tap PLAY
+wait 1500
+expect nsid 2
+# SID 2 its own octave first, then SID 1 + 2: the pulse width (a knob), the octave, the waveform and a held key
+tap EDIT
+wait 50
+expect rsel 1
+tap FX
+turn K2 1
+wait 100
+expect sid2.oct0 1
+expect sid1.oct0 0
+tap EDIT
+wait 50
+expect rsel 2
+turn K2 -1
+wait 100
+expect sid1.oct0 -1
+expect sid2.oct0 -1
+turn K1 5
+wait 100
+expect sid1.pwval0 >-1
+expect sid2.pwval0 >-1
+press HOME
+tap SEL
+release HOME
+wait 100
+expect sid1.wovr0 16
+expect sid2.wovr0 16
+key 13 down
+wait 100
+expect sid1.keyon0 1
+expect sid2.keyon0 1
+key 13 up
+wait 100
+expect sid1.keyon0 0
+expect sid2.keyon0 0
+# REC mutes the voice on both; the cutoff and the resonance
+tap REC
+wait 100
+expect sid1.mute0 1
+expect sid2.mute0 1
+tap REC
+wait 100
+expect sid1.mute0 0
+expect sid2.mute0 0
+tap SEL
+turn K2 3
+wait 100
+expect sid1.res 3
+expect sid2.res 3
+# the LFO: on both, in step
+tap LFO
+turn K3 1
+turn K1 10
+wait 100
+expect sid1.lfotarget0 1
+expect sid2.lfotarget0 1
+expect sid2.lforate0 10
+synced
+# CC 109 picks SID 1 + 2 too (the top third): a CC then on both
+midi B0 6D 00
+wait 50
+expect rsel 0
+midi B0 6D 7F
+wait 50
+expect rsel 2
+midi B0 52 7F
+wait 100
+expect sid1.mute0 1
+expect sid2.mute0 1
+midi B0 52 00
+wait 100
+expect sid2.mute0 0
+# back to SID 1: a change on SID 1 only
+tap EDIT
+wait 50
+expect rsel 0
+tap FX
+turn K2 2
+wait 100
+expect sid1.oct0 1
+expect sid2.oct0 -1
+# the mutes: GLO + EDIT (GLO first: its page put back)
+tap ENV
+listen
+press GLO
+press EDIT
+release EDIT
+release GLO
+wait 600
+expect mutes 1
+expect page 1
+expect rsel 0
+said MUTES ON
+tap FX
+tap LFO
+tap GLO
+wait 100
+expect sid1.mute0 1
+expect sid2.mute0 1
+expect sid2.mute2 1
+expect sid1.mute1 0
+expect page 1
+leds
+tap FX
+tap LFO
+tap GLO
+wait 100
+expect sid1.mute0 0
+expect sid2.mute0 0
+expect sid2.mute2 0
+# REC + a channel: that one alone, over both SIDs; again: all back
+press REC
+tap EDIT
+release REC
+wait 100
+expect sid2.mute1 0
+expect sid1.mute0 1
+expect sid1.mute1 1
+expect sid1.mute2 1
+expect sid2.mute0 1
+expect sid2.mute2 1
+peakreset
+wait 500
+expect peakl_db_min -40
+expect peakr_db_min -40
+press REC
+tap EDIT
+release REC
+wait 100
+expect sid1.mute0 0
+expect sid2.mute0 0
+expect sid2.mute2 0
+# (REC's release: no mute of its own)
+expect sid1.mute1 0
+# off: EDIT then GLO, EDIT's mute undone
+press EDIT
+press GLO
+release GLO
+release EDIT
+wait 600
+expect mutes 0
+expect sid2.mute1 0
+expect sid2.mute2 0
+expect rsel 0
+said MUTES OFF
+# the top row as before: FX the page, EDIT the SID
+tap FX
+tap EDIT
+wait 50
+expect page 0
+expect rsel 1

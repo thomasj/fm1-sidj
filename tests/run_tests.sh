@@ -41,6 +41,9 @@ echo "== bt_sbc_same_test (the Bluetooth stream from the mono mix: joint stereo'
 if [ -f build/gen/fm1-base/bt/br/bt_sbc.c ]; then
     $CC -O2 -Wall -Werror -std=c11 -Ibuild/gen -Ibuild/gen/fm1-base/bt/br -o build/host/bt_sbc_same_test tests/bt_sbc_same_test.c
     build/host/bt_sbc_same_test
+    echo "== bt_keep_lock_test (the first core gives up waiting for a stalled second core's frame lock)"
+    $CC -O2 -Wall -Werror -Wno-unused-function -std=c11 -o build/host/bt_keep_lock_test tests/bt_keep_lock_test.c
+    build/host/bt_keep_lock_test
 else
     echo "  skip (run ./build.sh first: it makes the patched fm1-base in build/gen)"
 fi
@@ -55,16 +58,43 @@ SID1="$HVSC/MUSICIANS/H/Hubbard_Rob/Commando.sid"
 SID2="$HVSC/MUSICIANS/G/Galway_Martin/Wizball.sid"
 SID3="$HVSC/MUSICIANS/J/JVD/Double_2SID.sid"
 SID4="$HVSC/MUSICIANS/G/Galway_Martin/Arkanoid.sid"   # an RSID
-if [ ! -f "$SID1" ]; then SID1=build/host/synth.sid; SID2=build/host/synth.sid; SID3=build/host/synth.sid; SID4=build/host/synth.sid; echo "  (no HVSC: playing the test tune)"; fi
+SID5="$HVSC/MUSICIANS/D/Data/Banditti_2SID.sid"       # a 2SID RSID (refused)
+SID6="$HVSC/MUSICIANS/A/Acrouzet/Astrolabe_Mono_3SID.sid"
+if [ ! -f "$SID1" ]; then SID1=build/host/synth.sid; SID2=build/host/synth.sid; SID3=build/host/synth.sid; SID4=build/host/synth.sid; SID5=build/host/synth.sid; SID6=build/host/synth.sid; echo "  (no HVSC: playing the test tune)"; fi
 # a song as the computer sends it compressed: the head plain, the rest raw deflate (store_space.in)
 python3 -c "
 import sys, zlib
 d = open(sys.argv[1], 'rb').read(); c = zlib.compressobj(9, zlib.DEFLATED, -15)
 open('build/host/song1.z', 'wb').write(d[:0x7E] + c.compress(d[0x7E:]) + c.flush())" "$SID1"
 SID1SIZE=$(wc -c < "$SID1" | tr -d ' ')
+# a made-up 2SID PSID that first reads a SID back 3 s in, after the load's look ahead (2sid_edges.in)
+python3 -c "
+d = bytearray(0xbc); d[0:4] = b'PSID'; d[5] = 3; d[7] = 0x7c; d[8] = d[0xa] = d[0xc] = 0x10; d[0xd] = 0x20
+d[0xf] = d[0x11] = 1; d[0x7a] = 0x50; d[0x16:0x1f] = b'Late Read'; d[0x36:0x3f] = b'Zed Zzzzz'   # (last in the list)
+d[0x7c:0x7c + 21] = bytes([0xa9,0x0f,0x8d,0x18,0xd4,0xa9,0x20,0x8d,0x01,0xd4,0xa9,0xf0,0x8d,0x06,0xd4,0xa9,0x41,0x8d,0x04,0xd4,0x60])
+d[0x9c:0x9c + 15] = bytes([0xe6,0xfb,0xa5,0xfb,0x8d,0x02,0xd4,0xc9,0x96,0xd0,0x03,0xad,0x1b,0xd4,0x60])
+open('build/host/lateread_2sid.sid', 'wb').write(d)"
+SID7=build/host/lateread_2sid.sid
+# and a made-up one-SID PSID whose play routine writes without end (2sid_edges.in: ASID switched on mid-half)
+python3 -c "
+d = bytearray(0xbc); d[0:4] = b'PSID'; d[5] = 3; d[7] = 0x7c; d[8] = d[0xa] = d[0xc] = 0x10; d[0xd] = 0x20
+d[0xf] = d[0x11] = 1; d[0x16:0x1b] = b'Dense'; d[0x36:0x3f] = b'Zed Tests'
+d[0x7c:0x7c + 21] = bytes([0xa9,0x0f,0x8d,0x18,0xd4,0xa9,0x20,0x8d,0x01,0xd4,0xa9,0xf0,0x8d,0x06,0xd4,0xa9,0x41,0x8d,0x04,0xd4,0x60])
+d[0x9c:0x9c + 10] = bytes([0xe6,0xfb,0xa5,0xfb,0x8d,0x02,0xd4,0x4c,0x20,0x10])
+open('build/host/dense.sid', 'wb').write(d)"
+SID8=build/host/dense.sid
+# and one whose play routine writes voice 1's sustain and release only every 16th call (queue_lfo.in: a write still
+# queued at a pause)
+python3 -c "
+d = bytearray(0xbc); d[0:4] = b'PSID'; d[5] = 3; d[7] = 0x7c; d[8] = d[0xa] = d[0xc] = 0x10; d[0xd] = 0x20
+d[0xf] = d[0x11] = 1; d[0x16:0x1c] = b'Sparse'; d[0x36:0x3f] = b'Zed Tests'
+d[0x7c:0x7c + 21] = bytes([0xa9,0x0f,0x8d,0x18,0xd4,0xa9,0x20,0x8d,0x01,0xd4,0xa9,0xf0,0x8d,0x06,0xd4,0xa9,0x41,0x8d,0x04,0xd4,0x60])
+d[0x9c:0x9c + 14] = bytes([0xe6,0xfb,0xa5,0xfb,0x29,0x0f,0xd0,0x05,0xa9,0xf0,0x8d,0x06,0xd4,0x60])
+open('build/host/sparse.sid', 'wb').write(d)"
+SID9=build/host/sparse.sid
 for s in tests/scenarios/*.in; do
     out="build/scenarios/$(basename "$s" .in).sidj"
-    sed -e "s#@SID1@#$SID1#g" -e "s#@SID2@#$SID2#g" -e "s#@SID3@#$SID3#g" -e "s#@SID4@#$SID4#g" -e "s#@SID1SIZE@#$SID1SIZE#g" "$s" > "$out"
+    sed -e "s#@SID1@#$SID1#g" -e "s#@SID2@#$SID2#g" -e "s#@SID3@#$SID3#g" -e "s#@SID4@#$SID4#g" -e "s#@SID5@#$SID5#g" -e "s#@SID6@#$SID6#g" -e "s#@SID7@#$SID7#g" -e "s#@SID8@#$SID8#g" -e "s#@SID9@#$SID9#g" -e "s#@SID1SIZE@#$SID1SIZE#g" "$s" > "$out"
     echo "-- $s"
     build/host/sidj_host "$out" build/scenarios
 done
@@ -85,6 +115,41 @@ if $CC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -std=c99 -w -
 else
     echo "  (no sanitizers with $CC: skipped)"
 fi
+# the two-core pipeline (engine.c eng_half: the chips a half behind the C64), run in place here: the scenarios hold,
+# and a tune's playback is the same audio as on one core, byte for byte
+echo "== host scenarios, the two-core pipeline"
+for out in build/scenarios/*.sidj; do
+    SIDJ_PIPE=1 build/host/sidj_host "$out" build/scenarios > build/host/pipe.log 2>&1 || { cat build/host/pipe.log; echo "PIPELINE FAIL: $out"; exit 1; }
+done
+for t in "$SID1" "$SID4"; do
+    for p in 0 1; do
+        printf 'sid %s 300\nwait 100\ntap PLAY\nwav pipe%s.wav\nwait 8000\n' "$t" $p > build/host/pipe$p.sidj
+        SIDJ_PIPE=$p build/host/sidj_host build/host/pipe$p.sidj build/host > build/host/pipe.log 2>&1
+    done
+    grep -q "^host: [1-9][0-9]* halves through the pipeline" build/host/pipe.log || { echo "PIPELINE FAIL: not taken for $t"; exit 1; }
+    cmp -s build/host/pipe0.wav build/host/pipe1.wav || { echo "PIPELINE FAIL: other audio for $t"; exit 1; }
+done
+# SID+CLK: a load on two cores runs the tune a second ahead (its chip reads) and starts it again: the tempo found and
+# the clock's beats are the same as on one core, which does not look ahead
+CLK2="$HVSC/MUSICIANS/A/Acrouzet/Pine_Tree_Runway.sid"   # (a CIA tune, 3 calls a frame)
+[ -f "$CLK2" ] || CLK2="$SID1"
+for t in "$SID1" "$CLK2"; do
+    for p in 0 1; do
+        printf 'sid %s\nturn K2 3\nwait 300\ntap PLAY\nwav clk%s.wav\nwait 8000\nclicks clk%s.beats\nexpect clk_bpm >-1\n' "$t" $p $p > build/host/clk$p.sidj
+        SIDJ_PIPE=$p build/host/sidj_host build/host/clk$p.sidj build/host | grep -o "clk_bpm [0-9]*" > build/host/clk$p.bpm
+    done
+    grep -q "clk_bpm [1-9]" build/host/clk0.bpm && [ -s build/host/clk0.beats ] || { echo "PIPELINE FAIL: no tempo found for $t"; exit 1; }
+    cmp -s build/host/clk0.bpm build/host/clk1.bpm && cmp -s build/host/clk0.beats build/host/clk1.beats ||
+        { echo "PIPELINE FAIL: another tempo or beats on two cores for $t: $(cat build/host/clk0.bpm) / $(cat build/host/clk1.bpm)"; exit 1; }
+done
+echo "pipeline: scenarios hold, the same audio as one core, the same tempo and beats"
+echo "== mute_click (a voice muted and back fades: no jump in the sound)"
+python3 tests/mute_click.py || exit 1
+# random remixing, the same for a seed every run: each chip as its remix wants it, and the same remix on one core, on
+# two and with each burst of CCs spread (tests/fuzz_remix.py; a longer search: --seeds 500 --start 1000)
+echo "== fuzz_remix (CCs, bursts, SID switches, pauses: the chips and the remix agree)"
+python3 tests/fuzz_remix.py > build/host/fuzz.log 2>&1 || { grep -v "^  ok" build/host/fuzz.log; echo "FUZZ FAIL"; exit 1; }
+tail -1 build/host/fuzz.log
 if [ -d "$HVSC/MUSICIANS" ]; then
     echo "== hvsc_play (a few tunes through the host player, no faults)"
     make -s sidplay

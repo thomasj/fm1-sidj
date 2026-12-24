@@ -622,7 +622,8 @@ void sid_init(sid_t *s)
     s->extfilt.w0hp = 105;
     s->ext_in = 0;
     s->stems = 0;                           /* (stem and tap stay: the caller's buffers) */
-    s->vmute[0] = s->vmute[1] = s->vmute[2] = 0;
+    s->vmute[0] = s->vmute[1] = s->vmute[2] = s->vact = 0;
+    s->vres[0] = s->vres[1] = s->vres[2] = 0;
     s->filter.w0_table = sid_w0_6581;
     s->filter.fc = 0;
     s->filter.res = 0;
@@ -657,7 +658,48 @@ uint8_t sid_read(sid_t *s, uint8_t reg)
     }
 }
 
-void sid_write(sid_t *s, uint8_t reg, uint8_t value)
+/* SiDJ: the voices muted at the output. A step (the voice cut off at any point of its wave, or back at one) is
+ * taken up by vres, which fades by 1/128 a sample (about 3 ms) */
+#define VRES_SHIFT 7
+static void vmute_step(sid_t *s, int v, int to)
+{
+    const sid_voice_t *x = &s->voice[v];
+    int32_t was = (s->vmute[v] ? x->voice_DC : voice_output(x)) + s->vres[v];
+    s->vmute[v] = (uint8_t)to;
+    s->vres[v] = was - (to ? x->voice_DC : voice_output(x));
+    s->vact |= (uint8_t)(1 << v);
+}
+
+void sid_set_vmute(sid_t *s, int v, int on)
+{
+    if (on) {
+        if (s->vmute[v]) s->vmute[v] = 1;
+        else vmute_step(s, v, 1);
+    } else if (s->vmute[v] == 1) {
+        if (s->voice[v].wave.waveform) vmute_step(s, v, 0);
+        else s->vmute[v] = 2;               /* (sid_write: the waveform back) */
+    }
+}
+
+static __attribute__((noinline)) void vmute_clock(sid_t *s, int32_t *vo)
+{
+    int v;
+    for (v = 0; v < 3; v++) {
+        int32_t r = s->vres[v];
+        if (!(s->vact >> v & 1)) continue;
+        if (s->vmute[v]) vo[v] = s->voice[v].voice_DC;
+        r -= r >> VRES_SHIFT;
+        if (r < 1 << VRES_SHIFT && r > -(1 << VRES_SHIFT)) r = 0;
+        s->vres[v] = r;
+        vo[v] += r;
+        if (!r && !s->vmute[v]) s->vact &= (uint8_t)~(1 << v);
+    }
+}
+
+/* the hot functions here, in the 6510 and the engine start 16-byte aligned: they run from flash through the cache, and
+ * where they fall otherwise moves with any code before them (2026-12-24: a UI change shifted them, +0.2 to +0.6 points of
+ * the audio load, RSIDs too; aligned, as before) */
+__attribute__((aligned(16))) void sid_write(sid_t *s, uint8_t reg, uint8_t value)
 {
     s->bus_value = value;
     s->bus_value_ttl = 0x2000;
@@ -668,7 +710,10 @@ void sid_write(sid_t *s, uint8_t reg, uint8_t value)
         case 1: v->wave.freq = ((uint32_t)value << 8) | (v->wave.freq & 0x00ff); break;
         case 2: v->wave.pw = (v->wave.pw & 0xf00) | value; break;
         case 3: v->wave.pw = (((uint32_t)value << 8) & 0xf00) | (v->wave.pw & 0x0ff); break;
-        case 4: wave_write_control(&v->wave, value); env_write_control(&v->envelope, value); break;
+        case 4:
+            wave_write_control(&v->wave, value); env_write_control(&v->envelope, value);
+            if (s->vmute[reg / 7] == 2 && v->wave.waveform) vmute_step(s, reg / 7, 0);
+            break;
         case 5: env_write_attack_decay(&v->envelope, value); break;
         case 6: env_write_sustain_release(&v->envelope, value); break;
         }
@@ -849,7 +894,7 @@ void sid_set_stems(sid_t *s, int on)
     s->stems = on;
 }
 
-void sid_clock(sid_t *s, int delta_t)
+__attribute__((aligned(16))) void sid_clock(sid_t *s, int delta_t)
 {
     if (delta_t <= 0) return;
 
@@ -881,9 +926,7 @@ void sid_clock(sid_t *s, int delta_t)
     }
 
     int32_t vo[3] = {voice_output(&s->voice[0]), voice_output(&s->voice[1]), voice_output(&s->voice[2])};
-    if (s->vmute[0]) vo[0] = 0;   /* SiDJ: muted at the output */
-    if (s->vmute[1]) vo[1] = 0;
-    if (s->vmute[2]) vo[2] = 0;
+    if (s->vact) vmute_clock(s, vo);        /* SiDJ: voices muted at the output */
     filter_clock(&s->filter, delta_t, vo[0], vo[1], vo[2], s->ext_in);
     extfilt_clock(&s->extfilt, delta_t, filter_output(&s->filter));
     if (s->stems) stems_clock(s, delta_t, vo);

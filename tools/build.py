@@ -235,7 +235,7 @@ def build_app():
             raise SystemExit(f"{patch.name} does not apply to third_party/fm1-base:\n{r.stdout}{r.stderr}")
     flags += [f"-I{path.relative_to(SRC)}" for path in
               (bt / "bt/br", bt / "bt/ble", base / "bsp/chip")]
-    for flag in ("SIDJ_CDC", "SIDJ_TRS"):
+    for flag in ("SIDJ_CDC", "SIDJ_TRS", "SIDJ_CPU2", "SIDJ_KEEP320"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/sidj.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -245,8 +245,9 @@ def build_app():
     units = [("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
              ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
              ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
+             ("cc", "-c", FW / "hal" / "fm1_cpu1.S", "-o", OUT / "fm1_cpu1.o"),
              ("cc", *flags, "-c", FW / "src" / "sidj.c", "-o", OUT / "sidj.o")]
-    objs = [OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o", OUT / "sidj.o"]
+    objs = [OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o", OUT / "fm1_cpu1.o", OUT / "sidj.o"]
     (OUT / "o2").mkdir(parents=True, exist_ok=True)
     for u in O2_UNITS:
         o = OUT / "o2" / (u.replace("/", "_")[:-2] + ".o")
@@ -291,7 +292,17 @@ def check(img, syms, dis, rt):
         errors.append(f"_start is not at {APP_XIP:#x}")
     if img[:4] != bytes.fromhex("04818000"):
         errors.append(f"image starts with {img[:4].hex()}, not the entry stub")
-    rt_calls = [ln for ln in rt.splitlines() if re.search(r"\bcall\b", ln)]
+    # (the second core's loop, .c1_text, calls its jobs: they run from the flash, which is never off while one runs,
+    # as fm1_cpu1.h says; the interrupt entries in RAM (fm1_isr.S) call their bodies in the flash, and no interrupt
+    # comes while it is off; the rest of .ram_text runs with the flash off)
+    rt_code, c1 = [], False
+    for ln in rt.splitlines():
+        lab = re.match(r"^(?:[0-9a-f]+ <)?([A-Za-z_.$][\w.$]*)>?:\s*$", ln)   # a function's label
+        if lab:
+            c1 = lab.group(1) in ("fm1_cpu1_main", "isr_timer5_ram", "isr_alnk0_ram")
+        if not c1:
+            rt_code.append(ln)
+    rt_calls = [ln for ln in rt_code if re.search(r"\bcall\b", ln)]
     if rt_calls:                    # RAM code runs with the flash off: no calls into XIP
         errors.append(f".ram_text contains calls: {rt_calls[:3]}")
     else:
@@ -318,9 +329,11 @@ def check(img, syms, dis, rt):
         return int(mm.group(1), 16) if mm else 0
     bss = sym("_bss_end") - 0x01C08000
     pool = sym("_pool_end") - sym("_pool_start")
+    spare = sym("_spare_end") - sym("_spare_start")
     ram_capacity = 104 * 1024
     pool_capacity = 0x52000
-    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_capacity}; pool {pool} B of {pool_capacity}")
+    notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of {ram_capacity}; pool {pool} B of {pool_capacity}; "
+                 f"spare {spare} B of 8192")
     if bss > ram_capacity:
         errors.append("RAM region overflow")
     if pool_capacity - pool < 8192:                     # keep >= 8 KiB of the pool spare

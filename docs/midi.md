@@ -7,7 +7,8 @@ clock SiDJ sends in time with a tune; and a clock coming in, which the tune foll
 ## Channels
 
 Channels 1, 2 and 3 address voices 1, 2 and 3. Any other channel addresses the voice selected
-on the panel. The global CCs take any channel.
+on the panel. The global CCs take any channel. On a 2SID tune they all go to the SID picked with
+`EDIT` or CC 109, or to both.
 
 ## Notes
 
@@ -52,12 +53,14 @@ puts everything back.
 | 106 | tempo | 0 is 25 %, 64 100 %, 127 150 % |
 | 107 | vinyl fader | 64 is 0, the ends ±8 % |
 | 108 | back to the tune | 64 and up: everything back, as `OCT-` and `OCT+` together |
+| 109 | SID | a 2SID tune: 0 to 42 the CCs and keys remix SID 1, 43 to 85 SID 2, 86 and up both (as `EDIT`) |
 
 71 to 75 are the standard sound controllers (resonance, release, attack, cutoff, decay). 91 to
 95, which many keyboards send for reverb and chorus, are left alone.
 
-RSID tunes play as written, so CCs 85 to 88, 106 and 107 (the LFOs, the tempo and the fader) do
-nothing there.
+RSID tunes get CCs 85 to 88, 106 and 107 (the LFOs, the tempo and the fader) when the FM-1 runs
+them on two cores. On one core (a tune that reads the SID back, or ASID on) they play as written,
+and those CCs do nothing.
 
 ## MIDI clock
 
@@ -128,8 +131,9 @@ set so its beats fall on the clock's, then nudged, at most 10 % either way, unti
 within a millisecond, about two seconds after a Start or a change of tempo. The tune's first beat
 goes with the clock's nearest bar. On a MIDI Start the tune begins at its own first beat, so a tune
 whose first beat comes a little after its start (a pickup, a quiet intro) is in time from the first
-beat: what it would have played before that beat is not heard, but everything it set on the chip is. While a clock comes in, SiDJ sends none of its own, the player
-shows the clock's BPM, and the tempo knob waits until the clock is gone.
+beat: what it would have played before that beat is not heard, but everything it set on the chip is.
+While a clock comes in, SiDJ sends none of its own, the player shows the clock's BPM, and the tempo
+knob waits until the clock is gone.
 
 A clock that is stopped, or has not been started since the FM-1 was switched on, sets the tempo
 alone: a song played from the panel goes at the clock's tempo from its first beat, and lines up

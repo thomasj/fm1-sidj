@@ -1,0 +1,825 @@
+# the remix and the queue of writes (two cores: the chips up to a half or two behind the C64), one core and two alike:
+# a fast LFO moves in steps of under 128 samples (here a render block apart, every block), and a remix change made
+# while paused is not undone at PLAY by a write queued before the pause (@SID8@, made up, writes only its first
+# voice's pulse width)
+sid @SID8@ 3000
+sid @SID9@ 3000
+tap PLAY
+wait 300
+expect playing 1
+# voice 1's LFO on its pitch, the fastest and deepest (CC 87, 86, 85)
+midi B0 57 50
+midi B0 56 7F
+midi B0 55 7F
+wait 300
+expect lfotarget0 2
+mark
+wait 1000
+expect chipchg0 >160
+# @SID9@ (made up, last in the list): voice 1's sustain and release written every 16th call (319 ms); 100 pauses
+# 4 ms further on in that each time, each with the sustain and release set (CC 76, 72) and checked 60 ms after PLAY
+turn SELECT 1
+wait 300
+tap PLAY
+wait 500
+expect nsid 1
+tap PLAY
+wait 30
+midi B0 4C 01
+midi B0 48 01
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 26
+midi B0 48 36
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 4B
+midi B0 48 6B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 70
+midi B0 48 22
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 17
+midi B0 48 57
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 3C
+midi B0 48 0E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 61
+midi B0 48 43
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 08
+midi B0 48 78
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 2D
+midi B0 48 2F
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 52
+midi B0 48 64
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 77
+midi B0 48 1B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 1E
+midi B0 48 50
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 43
+midi B0 48 07
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 68
+midi B0 48 3C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0F
+midi B0 48 71
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 34
+midi B0 48 28
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 59
+midi B0 48 5D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 7E
+midi B0 48 14
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 25
+midi B0 48 49
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 4A
+midi B0 48 7E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 6F
+midi B0 48 35
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 16
+midi B0 48 6A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 3B
+midi B0 48 21
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 60
+midi B0 48 56
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 07
+midi B0 48 0D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 2C
+midi B0 48 42
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 51
+midi B0 48 77
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 76
+midi B0 48 2E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 1D
+midi B0 48 63
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 42
+midi B0 48 1A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 67
+midi B0 48 4F
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0E
+midi B0 48 06
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 33
+midi B0 48 3B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 58
+midi B0 48 70
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 7D
+midi B0 48 27
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 24
+midi B0 48 5C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 49
+midi B0 48 13
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 6E
+midi B0 48 48
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 15
+midi B0 48 7D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 3A
+midi B0 48 34
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 5F
+midi B0 48 69
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 06
+midi B0 48 20
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 2B
+midi B0 48 55
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 50
+midi B0 48 0C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 75
+midi B0 48 41
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 1C
+midi B0 48 76
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 41
+midi B0 48 2D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 66
+midi B0 48 62
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0D
+midi B0 48 19
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 32
+midi B0 48 4E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 57
+midi B0 48 05
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 7C
+midi B0 48 3A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 23
+midi B0 48 6F
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 48
+midi B0 48 26
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 6D
+midi B0 48 5B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 14
+midi B0 48 12
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 39
+midi B0 48 47
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 5E
+midi B0 48 7C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 05
+midi B0 48 33
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 2A
+midi B0 48 68
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 4F
+midi B0 48 1F
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 74
+midi B0 48 54
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 1B
+midi B0 48 0B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 40
+midi B0 48 40
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 65
+midi B0 48 75
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0C
+midi B0 48 2C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 31
+midi B0 48 61
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 56
+midi B0 48 18
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 7B
+midi B0 48 4D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 22
+midi B0 48 04
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 47
+midi B0 48 39
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 6C
+midi B0 48 6E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 13
+midi B0 48 25
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 38
+midi B0 48 5A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 5D
+midi B0 48 11
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 04
+midi B0 48 46
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 29
+midi B0 48 7B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 4E
+midi B0 48 32
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 73
+midi B0 48 67
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 1A
+midi B0 48 1E
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 3F
+midi B0 48 53
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 64
+midi B0 48 0A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0B
+midi B0 48 3F
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 30
+midi B0 48 74
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 55
+midi B0 48 2B
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 7A
+midi B0 48 60
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 21
+midi B0 48 17
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 46
+midi B0 48 4C
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 6B
+midi B0 48 03
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 12
+midi B0 48 38
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 37
+midi B0 48 6D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 5C
+midi B0 48 24
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 03
+midi B0 48 59
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 28
+midi B0 48 10
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 4D
+midi B0 48 45
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 72
+midi B0 48 7A
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 19
+midi B0 48 31
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 3E
+midi B0 48 66
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 63
+midi B0 48 1D
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251
+tap PLAY
+wait 30
+midi B0 4C 0A
+midi B0 48 52
+tap PLAY
+wait 60
+expect chipreg6 1
+wait 251

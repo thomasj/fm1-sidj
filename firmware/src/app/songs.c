@@ -47,7 +47,7 @@ static int song_prog(uint32_t off, const uint8_t *src, uint32_t n);   /* 0 = ok,
 static uint32_t song_index[SONG_MAX_ENTRIES];                 /* flash offsets of the live entries */
 static int song_count;
 static uint32_t song_end = SONG_POOL_BASE;                    /* where the next entry goes */
-static uint8_t song_sector[SONG_SECTOR] SIDJ_POOL;            /* the last entry's sector, written again (song_put_ex) */
+static uint8_t song_sector[SONG_SECTOR] SIDJ_SPARE;            /* the last entry's sector, written again (song_put_ex) */
 
 static uint16_t song_crc16(const uint8_t *p, uint32_t n)
 {
@@ -141,6 +141,17 @@ static int song_load(int k, uint8_t *out, uint32_t max)
     return n == (int)(raw - SONG_Z_HEAD) ? (int)raw : -1;
 }
 
+static int song_two_sids(int k)             /* a 2SID tune (the header's second SID, as sidfile.c reads it; the stored
+                                             * file's head is plain, packed or not) */
+{
+    uint32_t size;
+    const uint8_t *f = song_file(k, &size, 0, 0);
+    uint8_t b;
+    if (!f || size <= PSID_HDR_SID2 || f[PSID_HDR_VERSION + 1] < 3) return 0;
+    b = f[PSID_HDR_SID2];
+    return b >= 0x42 && b <= 0xfe && !(b & 1) && !(b >= 0x80 && b <= 0xdf);
+}
+
 static const uint8_t *song_hvsc_name(int k)                   /* the file's name field (32 bytes, may lack a NUL) */
 {
     uint32_t size;
@@ -220,7 +231,7 @@ static int song_wipe(void)                                    /* every sector of
 
 #ifndef SONGS_STORE_ONLY                    /* (tests/songs_test.c: the store alone) */
 /* ------------------------------------------------- the SysEx transfer --- */
-enum { SX_INFO = 1, SX_ENTRY, SX_PUT_BEGIN, SX_PUT_DATA, SX_PUT_END, SX_GET, SX_DELETE, SX_WIPE, SX_PLAY, SX_STATS, SX_OUTPUT, SX_RX, SX_USB };
+enum { SX_INFO = 1, SX_ENTRY, SX_PUT_BEGIN, SX_PUT_DATA, SX_PUT_END, SX_GET, SX_DELETE, SX_WIPE, SX_PLAY, SX_STATS, SX_OUTPUT, SX_RX, SX_USB, SX_BT };
 static uint32_t sx_usb_at;                  /* SX_USB: when to reconnect (after the reply has gone), 0 none */
 
 static uint8_t song_rx[ENG_FILE_MAX] SIDJ_POOL;             /* the file being received */
@@ -251,10 +262,10 @@ static uint32_t sx_unpack7(const uint8_t *src, uint32_t n, uint8_t *dst, uint32_
     return o;
 }
 
-static int song_multisid(const uint8_t *f, uint32_t n)        /* a 2SID / 3SID file: not taken */
+static int song_multisid(const uint8_t *f, uint32_t n)        /* a 3SID or a 2SID RSID: not taken (a 2SID PSID is) */
 {
     sidfile_t sf;
-    return !sidfile_parse(&sf, f, n) && sidfile_nsids(&sf) > 1;
+    return !sidfile_parse(&sf, f, n) && (sidfile_nsids(&sf) > 2 || (sidfile_nsids(&sf) == 2 && sf.rsid));
 }
 
 static void sx_reply(uint8_t cmd, const uint8_t *payload, uint32_t n)
@@ -333,7 +344,7 @@ static void songs_service(void)
         }
         break;
     case SX_PUT_END:                                        /* crc (2) -> status: 0 ok, 1 no transfer, 2 bytes missing, 3 crc,
-                                                             * 4 too big, 5 full, 6 flash, 7 two or three SIDs (the FM-1 plays one) */
+                                                             * 4 too big, 5 full, 6 flash, 7 three SIDs or a 2SID RSID */
         if (d < 2 || !song_rx_open) out[0] = 1;
         else if (song_rx_got != song_rx_size) out[0] = 2;
         else if (song_crc16(song_rx, song_rx_size) != (sx_dec[0] | (uint32_t)sx_dec[1] << 8)) out[0] = 3;
@@ -380,11 +391,13 @@ static void songs_service(void)
                                                              * loaded, SIDs, frames (4); USB audio: streaming (1), packets,
                                                              * underruns, overruns, missed, stalls (4 each); MASTER: lowest, highest
                                                              * reading (2 each), jumps, reads (4 each), gain (2); the C64's clock
-                                                             * (1 NTSC), 0, tempo, vinyl (signed); VDC14, SYSVDD; 1 if the clock was raised
+                                                             * (1 NTSC), the supply start-up (plat_fm1.c supply_mode), tempo, vinyl (signed); VDC14, SYSVDD; 1 if the clock was raised
                                                              * from V16's boot loader's 320 MHz; following a clock (1), its
                                                              * error (4), speed (2); 1 while it streams to a Bluetooth
                                                              * speaker, the speaker's state (plat.h SIDJ_BT_*), the first
-                                                             * row's name (16, 0-ended); the windows restart */
+                                                             * row's name (16, 0-ended); ... (see below); the MIDI
+                                                             * clock out at 212: on, tried, BPM x10 (2), pulses (4); the
+                                                             * windows restart */
         uint32_t mean, peak, ua[6], ms[5], i;
         plat_cpu_stats(&mean, &peak);
         out[0] = (uint8_t)mean; out[1] = (uint8_t)(mean >> 8); out[2] = (uint8_t)peak; out[3] = (uint8_t)(peak >> 8);
@@ -398,8 +411,13 @@ static void songs_service(void)
         out[37] = (uint8_t)ms[0]; out[38] = (uint8_t)(ms[0] >> 8); out[39] = (uint8_t)ms[1]; out[40] = (uint8_t)(ms[1] >> 8);
         wr32(out + 41, ms[2]); wr32(out + 45, ms[3]);
         out[49] = (uint8_t)ms[4]; out[50] = (uint8_t)(ms[4] >> 8);
-        out[51] = eng_ntsc; out[52] = 0; out[53] = eng_tempo; out[54] = (uint8_t)eng_vinyl;
-        plat_supplies(out + 55);            /* VDC14, SYSVDD levels; the clock raised from V16's 320 MHz */
+        {
+            uint8_t sp[4];
+            plat_supplies(sp);              /* VDC14, SYSVDD levels; the clock raised from V16's 320 MHz; the supply
+                                             * start-up (plat_fm1.c supply_mode) */
+            out[55] = sp[0]; out[56] = sp[1]; out[57] = sp[2]; out[52] = sp[3];
+        }
+        out[51] = eng_ntsc; out[53] = eng_tempo; out[54] = (uint8_t)eng_vinyl;
         out[58] = eng_follow; wr32(out + 59, (uint32_t)eng_follow_err_us);   /* following a clock: the tune's
                                              * pulse against the clock's (us, signed), its speed (Q12) */
         out[63] = (uint8_t)eng_follow_speed; out[64] = (uint8_t)(eng_follow_speed >> 8);
@@ -410,7 +428,58 @@ static void songs_service(void)
             for (i = 0; i < 15 && nm[i]; i++) out[67 + i] = (uint8_t)nm[i];
             for (; i < 16; i++) out[67 + i] = 0;
         }
+#ifdef FM1_CRASH_MAGIC                                      /* (the FM-1: not the simulator) */
+        for (i = 83; i < 212; i++) out[i] = 0;
+#if FM1_CPU1
+        if (fm1_cpu1_on) {                  /* (a test: one empty job, when the render hands none) */
+            uint32_t f = irq_save();
+            if (fm1_cpu1_job(sidj_c1_test, 0))
+                (void)fm1_cpu1_job_wait();
+            irq_restore(f);
+        }
+        out[83] = fm1_cpu1_on;              /* the second core: running, why it stopped (fm1_cpu1.h FM1_CPU1_*), its
+                                             * jobs, the SBC frames encoded on the first core instead, its stack's depth */
+        out[84] = fm1_cpu1_gave_up;
+        wr32(out + 85, fm1_cpu1_mb.jobs);
+        wr32(out + 89, sidj_bt_jobs_inline());
+        i = fm1_cpu1_stack_used();
+        out[93] = (uint8_t)i; out[94] = (uint8_t)(i >> 8);
+        wr32(out + 144, fm1_cpu1_fault.count); wr32(out + 148, fm1_cpu1_fault.pc);
+        wr32(out + 152, fm1_cpu1_vec_changed); wr32(out + 156, fm1_cpu1_pauses); wr32(out + 160, fm1_cpu1_pause_nostop);
+#else
+        out[84] = 255;                      /* (no second core in this build) */
+#endif
+        out[95] = fm1_crash.magic == FM1_CRASH_MAGIC;   /* the last crash (fm1_irq.h, kept in .noinit over a restart):
+                                             * count, vector, pc, rets, emu, dbg, sp, uptime, the 4 last branches;
+                                             * then the second core's own faults (count, pc), the vectors its start
+                                             * changed, its pauses between jobs (count, not stopped) */
+        wr32(out + 96, fm1_crash.count); wr32(out + 100, fm1_crash.vec); wr32(out + 104, fm1_crash.pc);
+        wr32(out + 108, fm1_crash.rets); wr32(out + 112, fm1_crash.emu); wr32(out + 116, fm1_crash.dbg);
+        wr32(out + 120, fm1_crash.sp); wr32(out + 124, fm1_crash.uptime_ms);
+        for (i = 0; i < 4; i++) wr32(out + 128 + 4 * i, fm1_crash.etm[i]);
+#if FM1_CPU1
+        wr32(out + 164, fm1_cpu1_mb.misread); wr32(out + 168, fm1_cpu1_mb.request);
+        wr32(out + 172, fm1_cpu1_mb.complete); wr32(out + 176, fm1_cpu1_mb.rejected);
+        wr32(out + 180, fm1_cpu1_waits); wr32(out + 184, fm1_cpu1_wait_ticks); wr32(out + 188, fm1_cpu1_pause_ticks);
+        fm1_cpu1_waits = fm1_cpu1_wait_ticks = fm1_cpu1_pause_ticks = 0;
+#endif
+        {
+            uint32_t pr[5];
+            plat_prof(pr);
+            for (i = 0; i < 5; i++) wr32(out + 192 + 4 * i, pr[i]);
+        }
+        out[212] = eng_clk_on; out[213] = eng_clk_tried;   /* the MIDI clock out: on, looked for; its BPM (x10, 2), pulses (4) */
+        out[214] = (uint8_t)eng_clk_bpm_x10; out[215] = (uint8_t)(eng_clk_bpm_x10 >> 8);
+        wr32(out + 216, eng_clk_pulses);
+#if FM1_CPU1
+        wr32(out + 220, sidj_job_max_us());   /* the longest second-core job since the last stats, us */
+#else
+        wr32(out + 220, 0);
+#endif
+        sx_reply(0x40 | SX_STATS, out, 224);
+#else
         sx_reply(0x40 | SX_STATS, out, 83);
+#endif
         break;
     }
     case SX_OUTPUT:                                         /* mode (0 SID, 1 ASID, 2 both, 3 SID and MIDI clock) -> status; not saved */
@@ -433,6 +502,13 @@ static void songs_service(void)
             out[0] = (uint8_t)(sx_dec[0] == 255 ? eng_post(EV_RX_RESET, 0, 0, 0) : eng_post(EV_RX, sx_dec[0], sx_dec[1], (uint32_t)v)) ? 1 : 0;
         } else out[0] = 2;
         sx_reply(0x40 | SX_RX, out, 1);
+        break;
+    case SX_BT:                                             /* the Bluetooth screen's PLAY on a row (for tests, as SX_RX):
+                                                             * row -> status; 0x7F its SAVE (disconnect) */
+        out[0] = 1;
+        if (d >= 1 && sx_dec[0] < sidj_bt_rows()) { sidj_bt_connect(sx_dec[0]); out[0] = 0; }
+        else if (d >= 1 && sx_dec[0] == 0x7Fu) { sidj_bt_disconnect(); out[0] = 0; }
+        sx_reply(0x40 | SX_BT, out, 1);
         break;
     case SX_PLAY:                                           /* idx (2), song -> status */
         out[0] = (d >= 3 && songs_play_request(sx_dec[0] | sx_dec[1] << 8, sx_dec[2])) ? 0 : 1;

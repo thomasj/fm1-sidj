@@ -1,0 +1,29 @@
+# A clock that came in and went long ago leaves the clock out alone: its last pulse's age is kept
+# past the tick counter's half turn (24 MHz in 32 bits: 89 s), where a signed difference would
+# read it as just now and the FM-1 would think it follows a clock, sending none of its own
+sid @SID1@
+turn K2 3
+wait 300
+tap PLAY
+wait 6000
+midi fa 0 0
+clockin 125
+wait 3000
+clockin 0
+wait 2000
+expect follow 0
+# 100 s on: the last pulse is past the half turn
+wait 100000
+expect follow 0
+mark
+wait 2000
+expect dpulses >40
+# a load then: its Start and its pulses
+tap PLAY
+wait 300
+tap PLAY
+wait 6000
+expect follow 0
+mark
+wait 2000
+expect dpulses >40

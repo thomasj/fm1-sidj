@@ -190,6 +190,8 @@ class MidoLink:
 
 class MidoBackend:
     def __init__(self):
+        import coremidi_ready
+        coremidi_ready.wait()
         import mido
         self.mido = mido
 

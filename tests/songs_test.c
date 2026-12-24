@@ -8,9 +8,12 @@
 #include <string.h>
 
 #define SIDJ_POOL
+#define SIDJ_SPARE
 #define ENG_FILE_MAX 61440u
 #define PSID_HDR_V1_SIZE 0x76
 #define PSID_HDR_NAME 0x16
+#define PSID_HDR_VERSION 0x04
+#define PSID_HDR_SID2 0x7a
 #define SONGS_STORE_ONLY
 
 static uint8_t nor[0x100000];

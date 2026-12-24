@@ -13,7 +13,7 @@ export const INFO = 1, ENTRY = 2, PUT_BEGIN = 3, PUT_DATA = 4, PUT_END = 5, GET 
 export const MAX_LENS = 64, FILE_MAX = 61440;
 const CHUNK = 256;
 const PUT_ERRORS = { 1: "no transfer open", 2: "bytes missing", 3: "CRC mismatch", 4: "too big", 5: "the song store is full", 6: "flash write failed",
-                     7: "a 2SID / 3SID tune: SiDJ plays one-SID tunes" };
+                     7: "a 3SID or 2SID RSID tune: SiDJ plays one SID, or a 2SID PSID" };
 const Z_HEAD = 0x7E;                       // a compressed song's plain start: the PSID header and the load address
 
 // raw deflate, as the browser does it (null: this browser has no CompressionStream)
@@ -109,6 +109,13 @@ export function parseSonglengths(text) {
     if (path) { entries.push({ path, md5: key, lens }); path = null; }
   }
   return { byMd5, entries };
+}
+
+// why SiDJ does not take a tune (as the firmware), or null: one SID, or two in a PSID
+export function sidRefused(info) {
+  if (info.sids > 2) return `a ${info.sids}SID tune: SiDJ plays one SID, or a 2SID PSID`;
+  if (info.sids === 2 && info.rsid) return "a 2SID RSID: SiDJ plays one SID, or a 2SID PSID";
+  return null;
 }
 
 // the PSID / RSID header's strings and song count, or null
@@ -207,7 +214,8 @@ export class Songs {
   async put(bytes, lens = [], onProgress = null) {
     const info = sidInfo(bytes);
     if (!info) throw fail("not a PSID / RSID file");
-    if (info.sids > 1) throw fail(`a ${info.sids}SID tune: SiDJ plays one-SID tunes`);
+    const why = sidRefused(info);
+    if (why) throw fail(why);
     if (bytes.length > FILE_MAX) throw fail(`too big (${bytes.length} bytes; the player takes ${FILE_MAX})`);
     lens = lens.slice(0, MAX_LENS);
     if (this.version === undefined) this.version = (await this.info()).version;
@@ -374,9 +382,9 @@ export async function readHvscOnline(path) {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-// every word in the path (underscores read as spaces), the first max hits; HVSC names its 2SID and
-// 3SID tunes so (..._2SID.sid), and those are left out: SiDJ plays one-SID tunes
-export const MULTI_SID = /_[23]SID\.sid$/i;
+// every word in the path (underscores read as spaces), the first max hits; HVSC names its 3SID
+// tunes so (..._3SID.sid), and those are left out (a 2SID RSID is refused when added)
+export const MULTI_SID = /_3SID\.sid$/i;
 export function searchHvsc(index, query, max = 200) {
   const words = query.toLowerCase().replace(/_/g, " ").split(/\s+/).filter(Boolean), hits = [];
   if (!words.length) return hits;

@@ -1,0 +1,202 @@
+{
+ "ph: RSID, heavy (the worst case) (song 1)": {
+  "mean": 46.9,
+  "peak": 49.6
+ },
+ "gp: RSID, heavy, samples (song 1)": {
+  "mean": 41.9,
+  "peak": 44.1
+ },
+ "amib: RSID that reads the SID back (one core) (song 1)": {
+  "mean": 57.0,
+  "peak": 63.2
+ },
+ "wx: PSID, heavy (song 1)": {
+  "mean": 46.7,
+  "peak": 50.3
+ },
+ "commando: PSID, VBI, 19 subsongs (song 1)": {
+  "mean": 27.4,
+  "peak": 32.0
+ },
+ "ninja: PSID, 35 KB, 11 subsongs (song 3)": {
+  "mean": 25.6,
+  "peak": 27.3
+ },
+ "arkanoid: RSID, samples (song 1)": {
+  "mean": 29.3,
+  "peak": 36.3
+ },
+ "ntsc: PSID, NTSC (song 3)": {
+  "mean": 27.1,
+  "peak": 29.6
+ },
+ "m8580: PSID, 8580 (song 1)": {
+  "mean": 37.3,
+  "peak": 39.4
+ },
+ "irq: PSID, play address 0 (its own IRQ) (song 1)": {
+  "mean": 31.0,
+  "peak": 32.8
+ },
+ "x0.4: CIA 0.4x (song 1)": {
+  "mean": 32.9,
+  "peak": 41.0
+ },
+ "x2: CIA 2x (song 4)": {
+  "mean": 42.3,
+  "peak": 44.1
+ },
+ "x3: CIA 3x (song 1)": {
+  "mean": 32.4,
+  "peak": 35.5
+ },
+ "x4: CIA 4x (song 1)": {
+  "mean": 31.3,
+  "peak": 33.2
+ },
+ "x4.9: CIA 4.9x (song 1)": {
+  "mean": 30.8,
+  "peak": 33.9
+ },
+ "x8: CIA 8x (song 1)": {
+  "mean": 47.0,
+  "peak": 48.4
+ },
+ "x9.6: CIA 9.6x (song 1)": {
+  "mean": 32.9,
+  "peak": 35.9
+ },
+ "x11: CIA 11x (song 1)": {
+  "mean": 42.1,
+  "peak": 44.1
+ },
+ "x12: CIA 12x (song 1)": {
+  "mean": 39.3,
+  "peak": 40.2
+ },
+ "x16: CIA 16x (song 1)": {
+  "mean": 44.7,
+  "peak": 47.6
+ },
+ "x18: CIA 18x (song 1)": {
+  "mean": 33.3,
+  "peak": 37.1
+ },
+ "x36: CIA 36x (song 1)": {
+  "mean": 25.6,
+  "peak": 27.7
+ },
+ "x38: CIA 38x (song 1)": {
+  "mean": 26.6,
+  "peak": 27.3
+ },
+ "x72: CIA 72x (the fastest in the HVSC) (song 1)": {
+  "mean": 56.6,
+  "peak": 65.2
+ },
+ "wx tempo CC 0": {
+  "mean": 35.5,
+  "peak": 38.6
+ },
+ "wx tempo CC 21": {
+  "mean": 39.3,
+  "peak": 42.1
+ },
+ "wx tempo CC 43": {
+  "mean": 42.4,
+  "peak": 46.8
+ },
+ "wx tempo CC 64": {
+  "mean": 44.6,
+  "peak": 50.3
+ },
+ "wx tempo CC 85": {
+  "mean": 47.0,
+  "peak": 52.7
+ },
+ "wx tempo CC 106": {
+  "mean": 51.4,
+  "peak": 55.8
+ },
+ "wx tempo CC 127": {
+  "mean": 54.5,
+  "peak": 58.9
+ },
+ "ph tempo CC 0": {
+  "mean": 32.4,
+  "peak": 34.3
+ },
+ "ph tempo CC 21": {
+  "mean": 36.6,
+  "peak": 40.2
+ },
+ "ph tempo CC 43": {
+  "mean": 41.6,
+  "peak": 43.7
+ },
+ "ph tempo CC 64": {
+  "mean": 46.6,
+  "peak": 49.6
+ },
+ "ph tempo CC 85": {
+  "mean": 50.0,
+  "peak": 52.3
+ },
+ "ph tempo CC 106": {
+  "mean": 54.8,
+  "peak": 57.0
+ },
+ "ph tempo CC 127": {
+  "mean": 59.5,
+  "peak": 63.6
+ },
+ "streaming ph": {
+  "mean": 49.2,
+  "peak": 52.3
+ },
+ "streaming ph remixed at 150 %": {
+  "mean": 75.1,
+  "peak": 81.6
+ },
+ "streaming gp": {
+  "mean": 46.9,
+  "peak": 50.7
+ },
+ "streaming gp remixed at 150 %": {
+  "mean": 71.1,
+  "peak": 78.5
+ },
+ "streaming wx": {
+  "mean": 48.2,
+  "peak": 52.3
+ },
+ "streaming wx remixed at 150 %": {
+  "mean": 60.4,
+  "peak": 67.5
+ },
+ "streaming amib": {
+  "mean": 60.0,
+  "peak": 67.1
+ },
+ "streaming amib remixed at 150 %": {
+  "mean": 60.2,
+  "peak": 66.7
+ },
+ "streaming commando": {
+  "mean": 29.4,
+  "peak": 33.9
+ },
+ "streaming commando remixed at 150 %": {
+  "mean": 32.2,
+  "peak": 38.6
+ },
+ "streaming ninja": {
+  "mean": 27.6,
+  "peak": 29.2
+ },
+ "streaming ninja remixed at 150 %": {
+  "mean": 30.9,
+  "peak": 32.4
+ }
+}

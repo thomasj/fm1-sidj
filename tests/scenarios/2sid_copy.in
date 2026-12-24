@@ -1,0 +1,67 @@
+# a 2SID tune (@SID3@), SID 1 + 2: a change copies to SID 2 only what it changed, the rest of SID 2's own remix kept
+# (sync and ring beside the waveform, a filter type beside the others, the cutoff's other mode, an LFO's other settings)
+pipe 1
+sid @SID3@ 3000
+tap PLAY
+wait 1500
+expect nsid 2
+# SID 2 its own: sync on voice 1, high-pass, a cutoff scale
+midi B0 66 00
+midi B0 6D 40
+wait 50
+expect rsel 1
+midi B0 50 7F
+midi B0 69 7F
+midi B0 4A 60
+wait 100
+expect sid2.sr0 514
+expect sid2.fmode 16448
+expect sid1.sr0 0
+# SID 1 + 2: the waveform, ring, low-pass, the cutoff added, attack, fine, through the filter
+midi B0 66 7F
+midi B0 6D 7F
+wait 50
+expect rsel 2
+midi B0 4F 40
+wait 100
+expect sid1.wovr0 16
+expect sid2.wovr0 16
+expect sid2.sr0 514
+midi B0 51 7F
+wait 100
+expect sid1.sr0 1028
+expect sid2.sr0 1542
+midi B0 67 7F
+wait 100
+expect sid1.fmode 4112
+expect sid2.fmode 20560
+midi B0 4A 50
+wait 100
+expect sid1.cutoff_off 519
+expect sid2.cutoff_off 519
+expect sid2.scale 512
+expect sid1.scale 128
+midi B0 49 7F
+midi B0 4E 7F
+midi B0 54 7F
+wait 100
+expect sid1.attack0 15
+expect sid2.attack0 15
+expect sid2.fine0 50
+expect sid2.filt0 1
+expect sid1.filt1 -1
+expect sid2.filt1 -1
+# an LFO: SID 2's voice 1 its own pitch LFO; SID 1 + 2, the rate only: SID 2's target kept
+midi B0 6D 40
+midi B0 57 50
+midi B0 56 40
+midi B0 55 20
+wait 50
+expect sid2.lfotarget0 2
+midi B0 6D 7F
+wait 30
+midi B0 55 50
+wait 50
+expect sid2.lforate0 40
+expect sid2.lfotarget0 2
+expect sid1.lfotarget0 0

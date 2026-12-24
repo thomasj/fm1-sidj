@@ -55,7 +55,7 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
 #define FL_RANGE_OK(off, n) (FL_STORE_OK(off, n) || FL_IN(off, n, FL_OTA_LO, FL_OTA_HI))
 #endif
 
-typedef struct { uint32_t sfc_con, spi_con; } fl_saved_t;
+typedef struct { uint32_t sfc_con, spi_con, c1; } fl_saved_t;
 
 RAMINL void fl_csync(void) { __asm__ volatile("csync" ::: "memory"); }
 RAMINL void fl_cache_idle(void) { while (!(CACHE_CON & 0x4000u)) ; }
@@ -95,15 +95,48 @@ RAMINL void fl_addr(uint32_t a) { fl_tx((uint8_t)(a >> 16)); fl_tx((uint8_t)(a >
 RAMINL uint8_t fl_rdsr(uint8_t cmd) { uint8_t v; fl_cs(0); fl_tx(cmd); v = fl_rx(); fl_cs(1); return v; }
 RAMINL void fl_wren(void) { fl_cs(0); fl_tx(0x06); fl_cs(1); }
 
+/* The second core paused while the flash is off its XIP window (FM1_CPU1 builds): its pause request (C1_CON bit 2),
+ * its stopped status (bit 4, up to 200 us), resumed with bit 3; the run bit kept, its reset (bit 1) never touched.
+ * As the stock firmware does around its flash work, and optimist (w0ts/optimist hal/fm1_dual.h fm1_dual_pause,
+ * GPL-3.0). Without it, CPU1 merely in its RAM loop, CPU0 ran garbage from the flash after the Bluetooth connect's
+ * flash work (a jump to 0x84; an illegal instruction in the SID render), 2026-12-20. Only a running CPU1 (bit 1
+ * clear) not paused already (bit 2 clear) is paused, and resumed */
+#define C1_CON          REG32(0x1EEE004u)
+RAMINL uint32_t fl_c1_pause(void)
+{
+#if FM1_CPU1
+    uint32_t c = C1_CON, t0;
+    if (c & 6u)                                   /* (held in reset, or paused already: fm1_cpu1.h's radio hold) */
+        return 0;
+    C1_CON = (c & ~0x1Cu) | 4u;
+    fl_csync();
+    t0 = T4_CNT;
+    while (!(C1_CON & 0x10u) && T4_CNT - t0 < 200u * 24u)
+        ;
+    return 1;
+#else
+    return 0;
+#endif
+}
+RAMINL void fl_c1_resume(uint32_t paused)
+{
+    if (paused) {
+        C1_CON = (C1_CON & ~0x14u) | 8u;
+        fl_csync();
+    }
+}
+
 RAMINL int fl_enter(fl_saved_t *s)
 {
     uint32_t mode;
     fl_cache_idle();
     s->sfc_con = SFC_CON;
     s->spi_con = SPI0_CON;
+    s->c1 = 0;
     mode = (s->sfc_con >> 8) & 0xFu;
     if (mode == 6u || mode == 7u)                 /* continuous-read XIP: not handled here */
         return -1;
+    s->c1 = fl_c1_pause();
     fl_csync();
     while ((int32_t)SFC_CON < 0) ;                /* SFC idle */
     SFC_CON = 0;                                  /* XIP OFF from here on */
@@ -121,6 +154,7 @@ RAMINL void fl_exit(const fl_saved_t *s)
     while ((int32_t)SFC_CON < 0) ;
     SFC_CON = s->sfc_con;                         /* XIP back on */
     fl_csync();
+    fl_c1_resume(s->c1);
 }
 RAMINL void fl_inval(uint32_t off, uint32_t len)
 {

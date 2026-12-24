@@ -6,6 +6,16 @@
  * engine (sid/), the C64 (c64/) and the engine (app/engine.c, app/remix.c) are separate units
  * compiled at -O2 by tools/build.py; this one is -Os. Order matters. */
 #include <stdint.h>
+#ifndef SIDJ_CPU2
+#define SIDJ_CPU2 1                         /* 1: the second core renders the chips and encodes the Bluetooth stream
+                                             * (engine.c eng_half, main_fm1.c render_block; docs/design.md) */
+#endif
+#define FM1_CPU1 SIDJ_CPU2                  /* (before the chip headers: fm1_irq.h hands CPU1's faults to fm1_cpu1.h) */
+#define FM1_CPU1_FALLBACK 1                 /* a second core that fails: one core until power-off, not a restart */
+#define FM1_CPU1_TIMEOUT_US 20000u          /* a job not back by then (from the wait's start, or the job's own in
+                                             * plat_job_busy): SiDJ's job is a whole half, 11.6 ms, and the SBC frames left;
+                                             * a stalled core costs two of these, then one core (songs.c's stats: the
+                                             * longest job) */
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
@@ -17,6 +27,9 @@
 #include "fm1_lcd_hw.h"
 #include "fm1_flash.h"
 #include "fm1_xip.h"
+#if FM1_CPU1
+#include "fm1_cpu1.h"
+#endif
 
 #include "libc.c"
 #include "lcd.c"

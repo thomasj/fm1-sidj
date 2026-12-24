@@ -61,17 +61,33 @@ per frame:
   all of it (an RTI kept at $DD0C acknowledges the CIA by reading $DD0D).
 - **PAL and NTSC**: 985248 Hz and 19656 cycles per frame, or 1022727 Hz and 17095. The
   SID's sampling follows the clock. The file's flags choose.
-- **One SID**: 2SID and 3SID tunes are refused when added and when played. Measured on the
-  FM-1 (October 2026), the 6510 and the C64 cost about 25 % of the audio budget and each
-  emulated SID about 28 %: one SID ran at about 53 %, two at 81 to 93 % with peaks over 100 %,
-  three overloaded it.
-  The C64 core still maps a second and third SID (the host tools use them for the reference
-  check), but the firmware never loads such a file.
+- **One SID, or two in a PSID**: a 2SID PSID plays on two cores; a 2SID RSID and a 3SID tune
+  are refused when added and when played. Measured on the FM-1 (October 2026, one core), the
+  6510 and the C64 cost about 25 % of the audio budget and each emulated SID about 28 %: one SID
+  ran at about 53 %, two at 81 to 93 % with peaks over 100 %, three overloaded it. With the chips
+  on the second core (December 2026) and a PSID's idle loop skipped (its 6510 about 7 %), 15
+  random 2SID PSIDs ran at 49 to 71 % with no xruns; two chips take the second core about 8.3 ms
+  of a half's 11.6. A 2SID RSID (its own sample playback, often) reached 113 %, so it stays out.
+  A 2SID tune needs the second core and is refused without it, and also when it reads a chip back
+  (that keeps the engine on one core); it is not sent over ASID (ASID keeps one core too) and has
+  no USB voices. Should the second core stop mid-song, SID 2 goes silent. The two chips are mixed
+  to mono, each at half, as USB audio and the speaker carry one channel. Each SID has its own
+  remix (`rxs[]`); `EDIT` or CC 109 picks the one the controls act on (`eng_rsel`): SID 1, SID 2, or both
+  (`ENG_RSEL_BOTH`: the change is made on SID 1, then SID 2's same setting copied from it), and the
+  scope rows split in two, SID 2's voices in the second half.
+  The C64 core still maps a third SID (the host tools use it for the reference check), but the
+  firmware never loads such a file.
 
 The C64 runs continuously in cycle-counted chunks of 2048 cycles rather than being called
 once per frame: PSID and RSID tunes share one path, a driver assembled into free RAM calling
 play from the interrupt the file asks for. Time passes lazily: the CIAs and the VIC catch up
-at the next event, or at an I/O access's own cycle.
+at the next event, or at an I/O access's own cycle. A PSID tune's driver ends in an idle loop,
+marked with a jam opcode so that the CPU core stops there without a test of its own: with no
+interrupt to take, the loop's turns up to the next event are counted at once, which gives the
+same cycles as stepping them. A PSID tune spends most of its frame there; on the FM-1 its load
+fell from about 55 % to about 37 %. RSID tunes keep a plain JMP (a tune may read the driver's
+bytes) and run exactly as before, at the same load. The SID writes of 4181 HVSC tunes are
+identical with and without it.
 
 ## Outputs
 
@@ -87,7 +103,7 @@ A chunk's output is the write log, `(cycle, chip, register, value)` in order, af
 - **ASID** (`firmware/src/app/asid.c`): the writes of a frame packed into one SysEx per chip
   after the ASID protocol (<https://github.com/thomasj/asid-protocol>): masks, MSBs and data
   in ASID register order (the sink can also send 0x50 / 0x51 for a second and third chip,
-  unused since SiDJ plays one SID), 0x32 with the chip's model at load, 0x4C / 0x4D at play /
+  unused since SiDJ sends one SID over ASID), 0x32 with the chip's model at load, 0x4C / 0x4D at play /
   pause. Only registers that changed since the receiver last got them are sent; a gate off
   and on within a frame uses the second control slot, and a third value flushes early. The
   frame ends exactly at the raster wrap (the C64 reports the cycle). A resume after a pause
@@ -100,8 +116,50 @@ A chunk's output is the write log, `(cycle, chip, register, value)` in order, af
   at less of the budget. The speaker takes exactly 44,100 frames a second, and the FM-1's audio
   clock runs at 44,117.6, so while it streams the engine renders one frame less in every 2500:
   no resampler is needed. The jack and USB audio are silent meanwhile, and the speed cap is
-  100 %: encoding takes about 6 % of the budget. The remembered speakers and their pairing keys
-  are saved after the settings, in the same object.
+  100 % unless the chips run on the second core (below), where the frames are also encoded. The
+  remembered speakers and their pairing keys are saved after the settings, in the same object.
+
+## The second core
+
+SiDJ uses the chip's second core (`hal/fm1_cpu1.h`), paused between jobs.
+It also runs the stock power-up (the 1.4 V rail on the DC-DC, `fm1_supply_stock` in
+`hal/fm1_sys.h`): without it, the radio connecting to a speaker made the first core misread its
+RAM and crash. It is on by default (`SIDJ_CPU2=0` builds one core). Some FM-1s cannot run the
+second core reliably: a failure drops to one core until power-off.
+
+- **The chips a half behind the C64** (`engine.c` `eng_half`): the C64's writes go through a queue
+  (1024 entries, each with its chip cycle). For each half buffer, the second core renders the
+  chips from what is queued, while the first core runs the C64 on for the next half. The two
+  256-frame calls then mix the rendered half. Played alone, a tune gives the same audio, byte for
+  byte, as on one core (`tests/run_tests.sh` checks it on the host, where the job runs in place).
+- **Where it stays on one core**: a tune that reads a chip back (its oscillator 3 or envelope 3;
+  32 of 4,138 tunes, A Mind Is Born among them), ASID output, USB audio's five channels, and
+  while paused or loading. A load runs the tune a second ahead silently to see whether it reads
+  a chip (its reads show by then), then starts it again, so the second core takes it from its
+  first half.
+- **Bluetooth**: the SBC frames are encoded by the first core while the second renders the
+  chips; the second takes any left after its chips (fm1-base's `bt/br/bt_keep.c`). Both cores
+  take a frame under a lock; the first waits for it a short while at most, so a stalled second
+  core cannot hang the audio interrupt (the patch in `third_party/patches`, `tests/bt_keep_lock_test.c`).
+- **A job's limit**: the first core waits 20 ms for a job at most (a half is 11.6 ms; the longest
+  measured, a 2SID tune remixed at 150 %, about 6 ms; `tools/fm1_sid.py stats` shows the longest
+  since the last report). A core past it is given up: the half is rendered on the first core and
+  the FM-1 stays on one core until power-off.
+- **The remix in the queue**: the remix's writes go to the queue's end, after what the C64 wrote
+  before them (also across a pause), and the LFOs step per chunk, about 91 samples, as on one core.
+- **The limits it lifts** (`engine.c` `two_cores`, read live): an RSID's tempo, fader and LFOs
+  (`eng_deck_locked`), and the 100 % cap while streaming (`eng_speed_cap`). Both hold only while
+  the chips run on the second core, so a tune that reads a chip back and a second core given up
+  keep the one-core limits; the deck goes back within them. While the
+  second core renders a half, the first refills the queue's slots it has taken, so the C64 can
+  run a whole half ahead even at 150 % (Platform Hopping writes about 1,400 times in two halves
+  then).
+- **Measured** (December 2026, load on one core → two): Platform Hopping 86 → 47 %, Grand Piano
+  81 → 41 %, Wonderland X 81 → 45 %, Commando 37 → 28 %; A Mind Is Born, on one core, 58 → 57 %.
+  Streaming to a speaker adds about 2 points (about 6 on one core). At 150 % with the three LFOs
+  and the filter swept, streaming: Platform Hopping 75 % (peak 82), Grand Piano 70 % (79),
+  Wonderland X 62 % (68), Commando 32 %. On one core, Platform Hopping remixed while streaming at
+  100 % already overran (99 %, peak 106).
 
 ## The MIDI clock
 
@@ -204,6 +262,12 @@ with the panel on a page: songs added from the page, the ASID stream to Web MIDI
 - Scenarios in the simulator (the songs, the player, the remix, ASID, the MIDI clock out and
   in, the screen reader with `said` checks), with HVSC tunes when HVSC is on the machine (the files are not committed: HVSC's own
   terms).
+- Muting and unmuting makes no click (`tests/mute_click.py`): the largest jump in the sound of a held
+  note, on both chips, on one core and two.
+- Random remixing (`tests/fuzz_remix.py`): each seed's sequence of controls leaves each chip as its
+  remix wants it, and sounds the same on one core and on two.
+- The full test on the FM-1 itself ([full-test.md](full-test.md)): every feature, and the audio load
+  against a baseline.
 - The update path against the package: the update entry, the loader, the installer.
 - The browser emulator headless in node.
 - What the screen reader can say (`speakdump` and every scenario's SAYs) through fm1-reader's audit:

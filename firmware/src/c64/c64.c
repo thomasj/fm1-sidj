@@ -311,7 +311,7 @@ static void io_write(c64_t *c, uint16_t addr, uint8_t v, uint32_t cycle)
     }
 }
 
-static uint8_t bus_read(void *ctx, uint16_t addr, uint32_t cycle)
+__attribute__((aligned(16))) static uint8_t bus_read(void *ctx, uint16_t addr, uint32_t cycle)
 {
     c64_t *c = ctx;
     uint8_t b = c->mem[C64_ADDR_PORT] & C64_PORT_BANK;
@@ -327,7 +327,7 @@ static uint8_t bus_read(void *ctx, uint16_t addr, uint32_t cycle)
     return c->mem[addr];
 }
 
-static void bus_write(void *ctx, uint16_t addr, uint8_t v, uint32_t cycle)
+__attribute__((aligned(16))) static void bus_write(void *ctx, uint16_t addr, uint8_t v, uint32_t cycle)
 {
     c64_t *c = ctx;
     if (io_mapped(c)) io_write(c, addr, v, cycle);
@@ -356,7 +356,7 @@ static uint32_t next_event(const c64_t *c)
     return n;
 }
 
-static void c64_flush(c64_t *c)
+__attribute__((aligned(16))) static void c64_flush(c64_t *c)
 {
     uint32_t cyc = c->acc, stall = 0, after = 0;
     int wrapped = 0;
@@ -424,7 +424,8 @@ static int nmi_in(const c64_t *c, uint32_t lo, uint32_t hi)
 /* The last cycles of an instruction. The 6510 looks at its interrupt inputs before an
  * instruction's last cycle: an NMI that comes in that cycle waits for one more instruction. A
  * tune that times itself by the NMI's lateness (a jump through a CIA timer) needs that. */
-static inline void c64_clock(c64_t *c, uint32_t cyc)
+static inline __attribute__((always_inline)) void c64_clock(c64_t *c, uint32_t cyc)   /* (inlined in c64_run's loop:
+                                             * idle_turns' call must not make it a function) */
 {
     uint8_t pending;
     if (c->acc + cyc < c->next) { c->acc += cyc; return; }
@@ -501,7 +502,9 @@ static void driver_emit(c64_t *c, const sidfile_t *f, int song)
     LDA_IMM(song - 1); B(0x20); B(f->init & 0xff); B(f->init >> 8);   /* JSR init */
     B(0x58);                                                /* CLI */
     loop = p;
-    B(0x4c); B(loop & 0xff); B(loop >> 8);                  /* loop: JMP loop */
+    B(f->rsid ? 0x4c : C64_IDLE_OP); B(loop & 0xff); B(loop >> 8);   /* loop: JMP loop (PSID: marked, c64_run's
+                                                             * idle_turns; an RSID tune may read it, as Wonderland VII
+                                                             * reads the screen it lies in) */
     if (c->has_play) {
         irq_k = p;                                          /* via $FF48 / ($0314): registers saved */
         B(0xa5); B(C64_ADDR_PORT); B(0x48);                 /* LDA $01, PHA */
@@ -612,6 +615,8 @@ void c64_load(c64_t *c, const sidfile_t *f, int song, int ntsc)
     c->cpu.irq_line = 0; c->cpu.nmi_pending = 0;
 }
 
+static int idle_turns(c64_t *c, uint32_t t0, uint32_t cycles);
+
 uint32_t c64_run(c64_t *c, uint32_t cycles)
 {
     uint32_t t0 = c->cpu.cycles;
@@ -622,10 +627,47 @@ uint32_t c64_run(c64_t *c, uint32_t cycles)
     c->ahead = 0;
     while ((int32_t)(c->cpu.cycles - t0) < (int32_t)cycles) {
         int cyc = cpu_step(&c->cpu);
-        if (!cyc) { c->fault = -1; break; }
+        if (!cyc) {
+            if (idle_turns(c, t0, cycles)) continue;   /* (the driver's idle loop: not a jam) */
+            c->fault = -1;
+            break;
+        }
         c64_clock(c, (uint32_t)cyc - c->ahead);
         c->ahead = 0;
     }
     c64_flush(c);
     return c->cpu.cycles - t0;
+}
+
+/* The driver's idle loop is a JMP to itself marked with a jam opcode (C64_IDLE_OP, then its own address), so the CPU
+ * core stops there, on the jam test it makes anyway: the 6510's step and c64_run's loop stay as they were (all of it
+ * runs from the flash cache, and a few bytes more in them cost RSID tunes up to 4 % of the budget, 2026-12-20). Here
+ * the turn runs as JMP would (3 cycles, the interrupts were looked at before it), and with no interrupt to take the
+ * turns after it up to the next event are counted at once: until that event nothing changes, so that is the same
+ * cycles as stepping them, and the turn that reaches it runs as before (an interrupt comes on the same cycle). A PSID
+ * tune waits here most of its frame: a third of its load, stepped one JMP at a time. 0: not the idle loop, a jam */
+#ifndef C64_IDLE_SKIP
+#define C64_IDLE_SKIP 1                     /* (0: every turn stepped, to compare) */
+#endif
+static int __attribute__((noinline)) idle_turns(c64_t *c, uint32_t t0, uint32_t cycles)
+{
+    uint32_t pc = c->cpu.pc, left, k;
+    const uint8_t *m = c->mem;
+    if (pc < 2u || pc + 2u >= C64_ADDR_IO || m[pc] != C64_IDLE_OP || m[pc + 1u] != (uint8_t)pc ||
+        m[pc + 2u] != (uint8_t)(pc >> 8))
+        return 0;
+    c->cpu.jammed = 0;
+    c->cpu.cycles += 3u;
+    c64_clock(c, 3u - c->ahead);
+    c->ahead = 0;
+    if (!C64_IDLE_SKIP || c->cpu.nmi_pending || (c->cpu.irq_line && !(c->cpu.p & CPU_I)) || c->next <= c->acc)
+        return 1;
+    left = cycles - (c->cpu.cycles - t0);
+    if ((int32_t)left <= 0)
+        return 1;
+    k = (c->next - c->acc - 1u) / 3u;
+    if (k > (left - 1u) / 3u) k = (left - 1u) / 3u;   /* (the turns that start before the run's end) */
+    c->acc += 3u * k;
+    c->cpu.cycles += 3u * k;
+    return 1;
 }

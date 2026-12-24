@@ -36,6 +36,17 @@ const tap = (bit) => { ex.web_buttons(1 << bit); render(4410); ex.web_buttons(0)
 
 render(4410);
 check(ex.web_song_count() === 0, "boots with an empty store");
+// the page's addFiles: a File's data, also where File has a bytes() of its own (newer Chrome), and { name, bytes }
+{
+  const page = readFileSync(new URL("../web/emu/index.html", import.meta.url), "utf8");
+  const src = page.match(/async function addFiles\(files\) \{[\s\S]*?\n\}\n/)[0], u8 = new Uint8Array([80, 83, 73, 68]), got = [];
+  const add = new Function("document", "sidInfo", "FILE_MAX", "sidRefused", "md5", "lensOf", "node", "songs", "songsSave", "songsDraw",
+                           src + "return addFiles;")({ getElementById: () => ({}) }, (b) => ({ size: b.length, first: b[0] }), 61440, () => null,
+                                                    () => [], () => [], null, got, () => {}, () => {});
+  await add([{ name: "a.sid", bytes: async () => u8, arrayBuffer: async () => u8.buffer }, { name: "b.sid", bytes: u8 }]);
+  check(got.length === 2 && got.every((s) => s.bytes instanceof Uint8Array && s.first === 80), "files added on the page: their data, not the browser's File.bytes()");
+}
+
 const bytes = new Uint8Array(readFileSync(sidPath));
 new Uint8Array(mem.buffer, ex.web_song_buf(), bytes.length).set(bytes);
 new Uint8Array(mem.buffer, ex.web_song_md5(), 16).set(createHash("md5").update(bytes).digest());

@@ -5,7 +5,9 @@
   tools/fm1_sid.py list
   tools/fm1_sid.py put SONG.sid [SONG2.sid ...]        (files or directories; sent in sorted order)
   tools/fm1_sid.py get N OUT.sid                        (N as `list` numbers them, from 1)
+  tools/fm1_sid.py backup DIR                           (every song, as DIR/01.sid, 02.sid, ...)
   tools/fm1_sid.py delete N
+  tools/fm1_sid.py bt [ROW]                             (connect the Bluetooth screen's row, 1 the last speaker; 0 disconnects)
   tools/fm1_sid.py play N [SUBSONG]
   tools/fm1_sid.py compact                              (fetch everything live, wipe the pool, send it back)
   tools/fm1_sid.py wipe                                 (erase the whole pool)
@@ -33,7 +35,9 @@ from pathlib import Path
 
 import mido
 
-INFO, ENTRY, PUT_BEGIN, PUT_DATA, PUT_END, GET, DELETE, WIPE, PLAY, STATS, OUTPUT, RX, USB = range(1, 14)
+import coremidi_ready
+
+INFO, ENTRY, PUT_BEGIN, PUT_DATA, PUT_END, GET, DELETE, WIPE, PLAY, STATS, OUTPUT, RX, USB, BT = range(1, 15)
 MAX_LEN = 64
 
 
@@ -72,6 +76,7 @@ def crc16(data):
 
 class Device:
     def __init__(self, pattern):
+        coremidi_ready.wait()
         names = [n for n in mido.get_output_names() if pattern.lower() in n.lower()]
         if not names:
             raise SystemExit(f"no MIDI port matching {pattern!r}; outputs: {mido.get_output_names()}")
@@ -127,6 +132,15 @@ def nsids(data):
     second = ver >= 3 and len(data) > 0x7A and ok(data[0x7A])
     third = ver >= 4 and len(data) > 0x7B and ok(data[0x7B])
     return 1 + second + (second and third)
+
+
+def refused(data):
+    """why the FM-1 does not take a tune (as songs.c), or None: it plays one SID, or two in a PSID"""
+    if nsids(data) > 2:
+        return f"a {nsids(data)}SID tune (SiDJ plays one SID, or a 2SID PSID)"
+    if nsids(data) == 2 and data[:4] == b"RSID":
+        return "a 2SID RSID (SiDJ plays one SID, or a 2SID PSID)"
+    return None
 
 
 def hvsc_str(b):
@@ -216,7 +230,7 @@ def send_song(dev, data, lens, md5, name="", quiet=True):
     if status:
         raise SystemExit("the FM-1 did not keep the file: " + {1: "no transfer", 2: "bytes missing", 3: "CRC mismatch", 4: "too big",
                                                              5: "the pool is full (try `compact`)", 6: "flash write failed",
-                                                             7: "a 2SID / 3SID tune (SiDJ plays one-SID tunes)"}.get(status, str(status)))
+                                                             7: "a 3SID or 2SID RSID tune (SiDJ plays one SID, or a 2SID PSID)"}.get(status, str(status)))
     return len(stored)
 
 
@@ -225,8 +239,8 @@ def put_one(dev, path, songlengths, quiet=False):
     if data[:4] not in (b"PSID", b"RSID"):
         print(f"  {path}: not a SID file, skipped")
         return False
-    if nsids(data) > 1:
-        print(f"  {path}: a {nsids(data)}SID tune, skipped (SiDJ plays one-SID tunes)")
+    if refused(data):
+        print(f"  {path}: {refused(data)}, skipped")
         return False
     md5, lens = songlengths.lookup(data)
     lens = lens[:MAX_LEN]
@@ -271,6 +285,15 @@ def do_get(dev, k, path):
     print(f"  song {k + 1} -> {path} ({len(data)} bytes)")
 
 
+def do_backup(dev, folder):
+    d = Path(folder)
+    d.mkdir(parents=True, exist_ok=True)
+    live = entries(dev)
+    for k, sz, lens, name, author, released, stored in live:
+        (d / f"{k + 1:02d}.sid").write_bytes(fetch_song(dev, k))
+    print(f"  {len(live)} songs -> {d}")
+
+
 def do_compact(dev, songlengths):
     live = entries(dev)
     tmp = []
@@ -292,12 +315,14 @@ def main():
     sub.add_parser("list")
     p = sub.add_parser("put"); p.add_argument("files", nargs="+")
     p = sub.add_parser("get"); p.add_argument("n", type=int); p.add_argument("out")
+    p = sub.add_parser("backup"); p.add_argument("dir")
     p = sub.add_parser("delete"); p.add_argument("n", type=int)
     p = sub.add_parser("play"); p.add_argument("n", type=int); p.add_argument("subsong", type=int, nargs="?", default=0)
     sub.add_parser("compact")
     sub.add_parser("wipe")
     p = sub.add_parser("output"); p.add_argument("mode", type=int, choices=[0, 1, 2, 3])
     p = sub.add_parser("stats"); p.add_argument("seconds", type=int, nargs="?", default=5)
+    p = sub.add_parser("bt"); p.add_argument("row", type=int, nargs="?", default=1)
     p = sub.add_parser("usb"); p.add_argument("mode", type=int, choices=[0, 1])
     p = sub.add_parser("rx"); p.add_argument("param"); p.add_argument("voice", type=int, nargs="?", default=0)
     p.add_argument("value", type=int, nargs="?", default=0)
@@ -309,6 +334,8 @@ def main():
         do_put(dev, a.files, Songlengths(a.hvsc))
     elif a.cmd == "get":
         do_get(dev, a.n - 1, a.out)
+    elif a.cmd == "backup":
+        do_backup(dev, a.dir)
     elif a.cmd == "delete":
         if dev.ask(DELETE, bytes([(a.n - 1) & 0xFF, (a.n - 1) >> 8]))[0]:
             raise SystemExit("delete failed")
@@ -318,6 +345,11 @@ def main():
             raise SystemExit("the FM-1 could not play it")
     elif a.cmd == "compact":
         do_compact(dev, Songlengths(a.hvsc))
+    elif a.cmd == "bt":
+        r = dev.ask(BT, bytes([a.row - 1 if a.row else 0x7F]))[0]
+        if r:
+            raise SystemExit("no such row on the Bluetooth screen" if a.row else "this firmware cannot disconnect over USB")
+        print(f"  connecting to row {a.row}" if a.row else "  disconnecting")
     elif a.cmd == "usb":
         if dev.ask(USB, bytes([a.mode]))[0]:
             raise SystemExit("the FM-1 refused the setting")
@@ -355,7 +387,9 @@ def main():
                 vin = r[54] - 256 if r[54] > 127 else r[54]
                 print(f"        clock {'NTSC' if r[51] else 'PAL'}  tempo {r[53]} %  pitch {vin / 10:+.1f} %")
             if len(r) >= 57 and (r[55] or r[56]):           # the supplies set at boot
-                print(f"        supplies VDC14 {1.25 + 0.05 * r[55]:.2f} V (level {r[55]})  SYSVDD {0.93 + 0.03 * r[56]:.2f} V (level {r[56]})")
+                print(f"        supplies VDC14 {1.25 + 0.05 * r[55]:.2f} V (level {r[55]})  SYSVDD {0.93 + 0.03 * r[56]:.2f} V (level {r[56]})"
+                      f"  1.4 V rail on the {'DC-DC' if r[52] & 2 else 'LDO'}"
+                      + ("  stock start-up" + (f" (read back wrong: {r[52] >> 2})" if r[52] >> 2 else "") if r[52] & 1 else ""))
             if len(r) >= 58:                                # the system clock, after M-VAVE's boot loader
                 print(f"        clock   360 MHz{' (raised from 320: V16 boot loader)' if r[57] else ''}")
             if len(r) >= 65 and r[58]:
@@ -367,6 +401,41 @@ def main():
                 name = bytes(r[67:83]).split(b"\0")[0].decode("ascii", "replace")
                 print(f"        Bluetooth: {'streaming to a speaker' if r[65] else 'not streaming'}  state "
                       f"{states[r[66]] if r[66] < len(states) else r[66]}  first speaker {name or '-'}")
+            if len(r) >= 95:                                # the second core
+                why = ["", "misread", "late", "barred", "fault", "silent"] + [""] * 249 + ["not in this build"]
+                jobs, inline = struct.unpack("<2I", bytes(r[85:93]))
+                state = "on" if r[83] else f"off ({why[r[84]] if r[84] < len(why) else r[84]})" if r[84] else "off"
+                print(f"        second core {state}  jobs {jobs}  SBC frames on the first core {inline}  "
+                      f"stack {r[93] | r[94] << 8} B")
+            if len(r) >= 164:
+                vc, vf, vn = struct.unpack("<3I", bytes(r[152:164]))
+                print(f"        vectors the second core's start changed {vc}  paused between jobs {vf}"
+                      + (f" ({vn} did not stop)" if vn else ""))
+            if len(r) >= 180:
+                mr, rq, cp, rj = struct.unpack("<4I", bytes(r[164:180]))
+                print(f"        mailbox  request {rq}  complete {cp}  rejected {rj}  last refused {mr}")
+            if len(r) >= 192:
+                n, wt, pt = struct.unpack("<3I", bytes(r[180:192]))
+                if n:
+                    print(f"        first core per job: waiting {wt / n / 24:.1f} us  pausing {pt / n / 24:.1f} us  ({n} jobs)")
+            if len(r) >= 224 and r[83]:
+                print(f"        longest second-core job {struct.unpack('<I', bytes(r[220:224]))[0]} us"
+                      "  (the limit 20000 us)")
+            if len(r) >= 212:
+                p = struct.unpack("<5I", bytes(r[192:212]))
+                if p[4]:
+                    budget = 512 / 44100 * 1e6 / 100      # us per point of a half (render_block's budget)
+                    parts = [p[k] / p[4] / 24 / budget for k in range(4)]
+                    print(f"        render parts (points): SID {parts[0]:.1f}  MASTER {parts[1]:.1f}  feed {parts[2]:.2f}  "
+                          f"clear {parts[3]:.2f}  ({p[4]} halves)")
+            if len(r) >= 220 and (r[212] or r[213]):        # the MIDI clock out
+                print(f"        MIDI clock out: {'on' if r[212] else 'off'}  tempo {(r[214] | r[215] << 8) / 10:.1f} BPM found  "
+                      f"{struct.unpack('<I', bytes(r[216:220]))[0]} pulses since its Start")
+            if len(r) >= 152 and r[95]:                     # the last crash, kept over the restart
+                w = struct.unpack("<14I", bytes(r[96:152]))
+                print(f"        last crash  #{w[0]}  vector {w[1]}  pc {w[2]:08x}  rets {w[3]:08x}  emu {w[4]:08x}  "
+                      f"dbg {w[5]:08x}  sp {w[6]:08x}  at {w[7] / 1000:.1f} s  branches "
+                      + " ".join(f"{x:08x}" for x in w[8:12]) + f"  second core faults {w[12]} (pc {w[13]:08x})")
     elif a.cmd == "wipe":
         if dev.ask(WIPE, b"WIPE", timeout=60.0)[0]:
             raise SystemExit("wipe failed")

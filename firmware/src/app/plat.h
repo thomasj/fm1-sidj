@@ -11,8 +11,10 @@
 
 #ifdef SIDJ_HOST
 #define SIDJ_POOL
+#define SIDJ_SPARE
 #else
 #define SIDJ_POOL __attribute__((section(".pool")))   /* big zeroed buffers: the .pool RAM region */
+#define SIDJ_SPARE __attribute__((section(".spare"))) /* zeroed, the 8 KiB above the RAM code (app.ld SPARE) */
 #endif
 
 /* panel controls, by printed label (panel.c maps these to matrix ids) */
@@ -87,4 +89,9 @@ void plat_cpu_stats(uint32_t *mean_x10, uint32_t *peak_x10);
 void plat_stop_for_flash(void);
 /* the supply levels set at boot: s[0] VDC14 (1.25 V + 50 mV a level), s[1] SYSVDD (0.93 V + 30 mV);
  * s[2] 1 when V16's boot loader left the system clock at 320 MHz and it was raised to 360 */
-void plat_supplies(uint8_t s[3]);
+void plat_supplies(uint8_t s[4]);
+int plat_job(void (*fn)(uint32_t));        /* fn run on the second core: 1 started (plat_job_wait before the next), 0 not */
+int plat_job_wait(void);                    /* 0 done; -1 dropped (the core given up: the caller does it) */
+int plat_job_busy(void);                    /* 1: the job started is still running */
+uint32_t sidj_job_max_us(void);             /* the longest second-core job since the last call, us (FM1_CPU1 builds) */
+void plat_prof(uint32_t out[5]);            /* the render's parts in ticks, summed, and the halves (FM-1 only) */

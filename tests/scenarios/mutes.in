@@ -1,0 +1,65 @@
+# a one-SID tune (@SID1@): GLO + EDIT turns the top row into mutes, FX SEL ENV the three voices (LFO EDIT GLO
+# nothing); REC held solos one; GLO + EDIT again: the pages back; EDIT alone does nothing
+sid @SID1@ 3000
+tap PLAY
+wait 1000
+expect nsid 1
+tap EDIT
+wait 50
+expect rsel 0
+tap LFO
+press EDIT
+press GLO
+release EDIT
+release GLO
+wait 50
+expect mutes 1
+expect page 3
+tap SEL
+wait 100
+expect mute1 1
+expect mute0 0
+tap LFO
+tap EDIT
+wait 100
+expect mute0 0
+expect mute2 0
+expect page 3
+press REC
+tap ENV
+release REC
+wait 100
+expect mute0 1
+expect mute1 1
+expect mute2 0
+press REC
+tap ENV
+release REC
+wait 100
+expect mute0 0
+expect mute1 0
+expect mute2 0
+# the knobs keep the page; the voice buttons still select
+tap SAVE
+wait 50
+expect voice 1
+# REC alone mutes the selected voice, as before
+tap REC
+wait 100
+expect mute1 1
+tap REC
+wait 100
+expect mute1 0
+press GLO
+press EDIT
+release GLO
+release EDIT
+wait 50
+expect mutes 0
+expect page 3
+tap FX
+wait 50
+expect page 0
+expect mute0 0
+# the badge gives the title its room back: any title that fits stays still, no remainder by 0
+expect scrollfits 241

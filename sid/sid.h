@@ -113,10 +113,16 @@ typedef struct sid {
     int32_t st_in[3], st_lp2[3];            /* their external low-pass: its output, its state */
     int32_t st_ehp[3];                      /* their DC blocker (Q4) */
     int32_t st_k;                           /* the DC blocker's step a sample, Q16 */
-    /* SiDJ: a voice muted at the output (0 by default): it adds nothing to the filter or the mix,
-     * not even the DC an envelope makes with no waveform (a register mute leaves that) */
-    uint8_t vmute[3];
+    /* SiDJ: a voice muted at the output (sid_set_vmute; 0 by default): it rests at the level of a voice
+     * whose envelope is 0, without the DC an envelope makes with no waveform (a register mute leaves that) */
+    uint8_t vmute[3];                       /* 1 muted; 2 muted until its waveform is back */
+    uint8_t vact;                           /* the voices muted or on their way (bits) */
+    int32_t vres[3];                        /* what is left of the step a mute or its end made: it fades, no click */
 } sid_t;
+
+/* Mute voice v at the output, or let it sound again: from its next waveform on, when its control
+ * register has none now (a register mute that ends a little later). Both fade over a few ms. */
+void sid_set_vmute(sid_t *s, int v, int on);
 
 /* Set up a chip: reset, MOS6581, PAL clock (985248 Hz), 44100 Hz output. */
 void sid_init(sid_t *s);

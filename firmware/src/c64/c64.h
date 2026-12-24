@@ -18,6 +18,7 @@
 #define C64_PAL_HZ 985248u
 #define C64_NTSC_HZ 1022727u
 #define C64_NSID 3
+#define C64_IDLE_OP 0x02                    /* a jam opcode: the driver's idle loop (c64.c idle_turns) */
 
 typedef struct { uint16_t cycle; uint8_t chip, reg, val; } c64_write_t;   /* cycle: from the run's start */
 

@@ -138,7 +138,8 @@ void plat_usb_audio(uint32_t s[6])
 static uint8_t supply_vdc14, supply_sysvdd;   /* read back at boot (main_fm1.c), where P33 is ours */
 static uint8_t supply_clock;                /* 1: V16's boot loader left 320 MHz, raised to 360 at boot */
 void plat_stop_for_flash(void) { flash_quiet(0); }
-void plat_supplies(uint8_t s[3]) { s[0] = supply_vdc14; s[1] = supply_sysvdd; s[2] = supply_clock; }
+static uint8_t supply_mode;                 /* 1 the stock start-up ran, 2 the 1.4 V rail on the DC-DC, its errors << 2 */
+void plat_supplies(uint8_t s[4]) { s[0] = supply_vdc14; s[1] = supply_sysvdd; s[2] = supply_clock; s[3] = supply_mode; }
 
 void plat_cpu_stats(uint32_t *mean_x10, uint32_t *peak_x10)
 {

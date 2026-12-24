@@ -178,7 +178,7 @@ static int take_interrupt(cpu6502_t *c, uint16_t vector)
     return 7;
 }
 
-int cpu_step(cpu6502_t *c)
+__attribute__((aligned(16))) int cpu_step(cpu6502_t *c)
 {
     uint8_t op;
     uint16_t a;

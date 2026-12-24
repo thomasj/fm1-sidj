@@ -8,15 +8,17 @@ SiDJ is free firmware that turns the FM-1 into a player and live remixer for Com
 It plays the tunes of the [High Voltage SID Collection](https://hvsc.c64.org) on a cycle-exact
 emulated C64, and every voice is yours to remix from the panel or a MIDI keyboard: transpose,
 mute and solo, swap waveforms, bend envelopes and the filter, add LFOs, ride the tempo and a
-vinyl fader. The remix builds on the one I made for the TherapSID.
+vinyl fader. Tunes written for two SID chips (2SID) play too, all six voices, with a remix for
+each SID. The remix builds on the one I made for the TherapSID.
 
-The sound comes out three ways, alone or together:
+The sound comes out four ways:
 
 - **The FM-1's audio jack**, from an emulated 6581 or 8580 SID chip.
 - **USB audio**: the FM-1 is a driverless audio interface for your computer, with the mix or
   each voice on its own channel, ready to record.
 - **Real SID hardware** over ASID: a SidStation, TherapSID, TeensyROM, USBSID-Pico or any other
   ASID receiver, with the remix included.
+- **A Bluetooth speaker** or headphones, with the FM-1's own radio.
 
 And a **MIDI clock** in time with the tune, found from the tune itself, to sync a drum machine or
 sequencer. With a **screen reader** on your computer, the FM-1 says what its screen shows.
@@ -58,12 +60,14 @@ for voice 1, 2 or 3. The buttons that do something on the screen glow dimly.
 | `SAVE` | keep these settings, and this song as the one selected at power-on |
 | `GLO` | the Bluetooth speaker ([below](#bluetooth-speaker)) |
 
-The list is grouped by composer, with each song's length from HVSC. The FM-1 holds over a hundred
-typical HVSC tunes at a time (384 KB, compressed). Add and remove them from the
-[web page](https://thomasj.github.io/fm1-sidj/#songs), or with `tools/fm1_sid.py` (below).
+The list is grouped by composer, with each song's length from HVSC; 2SID marks a tune for two
+SIDs. The FM-1 holds over a hundred typical HVSC tunes at a time (384 KB, compressed). Add and
+remove them from the [web page](https://thomasj.github.io/fm1-sidj/#songs), or with
+`tools/fm1_sid.py` (below).
 
-SiDJ plays PSID and RSID tunes for one SID, multi-speed tunes up to at least 38x included.
-Tunes for two or three SIDs, and BASIC tunes, are not played.
+SiDJ plays PSID and RSID tunes for one SID, and PSID tunes for two SIDs (2SID), multi-speed tunes
+up to at least 38x included. RSID tunes for two SIDs, tunes for three, and BASIC tunes are not
+played.
 
 ## Player
 
@@ -83,6 +87,12 @@ note, waveform, envelope and pulse width; the filter is beneath them.
 A song or subsong picked with `SELECT` or `PRESETS` stops the one playing and waits for `PLAY`.
 A song stops at its end and waits: `SELECT` for the next, `PLAY` to hear it again.
 
+A 2SID tune shows each voice's scope for SID 1 and SID 2 side by side, without the notes,
+waveforms and envelopes; the filter row shows both SIDs' filters. The two SIDs are mixed together
+(the mix is mono, as for every tune). A 2SID tune plays on the FM-1's second core: without it the
+tune is refused, and should the second core stop during the song, SID 2 goes silent. It is not
+sent over ASID (the emulated SIDs play it, as an RSID), and USB audio gives the mix but no voices.
+
 ## Remix
 
 The remix changes what reaches the chip, never the tune itself. Whatever you change turns
@@ -97,6 +107,7 @@ subsongs, keeps the remix.
 | `HOME` | select voice 1 |
 | `SAVE` | select voice 2 |
 | `ARP` | select voice 3 |
+| `EDIT` | a 2SID tune: remix SID 1, SID 2, or both (each SID keeps its own remix; with both, every change goes to both SIDs) |
 | The keys | play the selected voice: in *set* mode (the default) it holds the key's note while the key is down; in *transpose* mode the tune's melody moves by the key's distance from F#4 |
 | `OCT-` | the keys an octave down, three at most; the screen shows their range |
 | `OCT+` | the keys an octave up, three at most |
@@ -118,6 +129,19 @@ subsongs, keeps the remix.
 | voice button & `GLO` | ring modulation on / off |
 
 Drums keep sounding like drums: a voice playing pure noise keeps its waveform and its pitch.
+
+**Mutes**
+
+`GLO` and `EDIT` pressed together turn the top row into mute buttons, one for each channel, with
+MUTES in the top bar. Press them together again to get the top row back.
+
+| Control | Function |
+| --- | --- |
+| `FX`, `SEL`, `ENV` | mute or unmute voice 1, 2 or 3 (on a 2SID tune, SID 1's) |
+| `LFO`, `EDIT`, `GLO` | a 2SID tune: mute or unmute SID 2's voice 1, 2 or 3 |
+| `REC` & a top-row button | that channel alone; again: all back |
+
+A lit button is a channel you can hear. The knobs stay on the page they were on.
 
 **Filter**
 
@@ -144,8 +168,9 @@ Drums keep sounding like drums: a voice playing pure noise keeps its waveform an
 
 Each voice has its own LFO. The tempo speeds the tune up without changing its pitch; the vinyl
 fader moves both, like a turntable. Another song starts at 100 % with the fader at 0, as the
-rest of the remix starts clean. RSID tunes, which drive the whole C64 themselves, play
-as written: no tempo, fader or LFOs.
+rest of the remix starts clean. RSID tunes, which drive the whole C64 themselves, take the
+tempo, fader and LFOs while the FM-1's second core runs; a tune that reads the SID back (A Mind
+Is Born, for one) plays as written.
 
 **MIDI.** A MIDI controller can play the whole remix too, with a CC for every control above.
 The map is in the addendum [SiDJ over MIDI](docs/midi.md).
@@ -158,11 +183,12 @@ The map is in the addendum [SiDJ over MIDI](docs/midi.md).
 44.1 kHz, no driver needed on macOS, Windows, Linux or iOS. `KNOB 3` in SONGS picks what it
 carries:
 
-- **USB:MIX** (the default): the mix, in stereo.
+- **USB:MIX** (the default): the mix, the same in the left and right channels.
 - **USB:5CH**: the mix plus each voice on its own channel (3 to 5). The voices are stems, with
   the filter and volume in them, and add up to the mix. The tempo stops at 100 % in this mode.
 
-USB audio comes at the chip's own level, whatever `MASTER` is set to. It is silent while a Bluetooth speaker streams.
+USB audio comes at the chip's own level, whatever `MASTER` is set to. It is silent while a
+Bluetooth speaker streams.
 
 **ASID** sends the tune to real SID hardware: a SidStation, TherapSID, TeensyROM, USBSID-Pico or
 any other [ASID](https://github.com/thomasj/asid-protocol) receiver. The remix plays on the real
@@ -193,8 +219,8 @@ SiDJ plays to a Bluetooth speaker or headphones with the FM-1's own radio. In SO
 
 The FM-1 remembers the speaker: after a restart, select it and press `PLAY` (allow up to about 45
 seconds). While it streams, the jack and USB audio are silent (MIDI carries on), `MASTER` sets the
-speaker's level, and the sound comes a little later. Streaming takes a share of the FM-1's time, so the tempo and
-the fader stop at 100 %, and the very heaviest tunes may break up when remixed. Tested with a Bose
+speaker's level, and the sound comes a little later. Streaming takes a share of the FM-1's time:
+the tempo and the fader stop at 100 % if the FM-1's second core does not run. Tested with a Bose
 SoundLink Mini II and a JBL Flip 6. Initially contributed by chaosz5050, on
 [fm1-base](https://github.com/charlesvestal/fm1-base)'s Bluetooth stack, with UI and performance
 refinements by Thomas Jansson.
@@ -288,6 +314,7 @@ there too (`brew install --cask docker`). The firmware needs:
 ./build.sh                  # build/sidj.fwsc, a development build
 ./build.sh --release 1.0.0  # build/sidj-1.0.0.fwsc, a release
 tests/run_tests.sh          # all tests: SID, 6510, the C64, the remix, storage, the app in the simulator
+tools/full_test.py          # the full test: the above, then an FM-1 over USB (docs/full-test.md)
 make test                   # the SID engine against the original reSID 0.16, sample by sample
 make sidplay                # build/host/sidplay FILE.sid: a tune through the same C64 and SID, to WAV
 web/emu/build.sh            # the browser emulator (needs Emscripten)
@@ -342,7 +369,9 @@ The design and its reasoning are in [docs/design.md](docs/design.md). In short:
 The C64 was checked against libsidplayfp's own C64 on random HVSC tunes: the SID register
 writes match at a median of 99.99 % for PSID tunes and 99.92 % for RSID tunes. The audio load
 was measured on the FM-1 with the heaviest tunes found, and SiDJ's limits keep the worst case
-inside the budget: one SID, the tempo up to 150 %, and no tempo, fader or LFOs for RSID tunes.
+inside the budget: one SID (two for a PSID, on the second core), the tempo up to 150 %, and the
+second core for an RSID's tempo, fader and LFOs and for remixing while streaming. Platform
+Hopping at 150 %, remixed and streaming, peaks at about 82 %.
 Why reSID 0.16: [docs/engine-choice.md](docs/engine-choice.md).
 
 ## Layout
@@ -358,7 +387,7 @@ Why reSID 0.16: [docs/engine-choice.md](docs/engine-choice.md).
 | `tests/` | the host tests and the simulator's scenarios |
 | `tools/` | build, package, install, songs, site, release |
 | `firmware/words.tsv`, `web/words/` | the screen reader's words, and the words files built from them (published with the site) |
-| `docs/` | MIDI control ([docs/midi.md](docs/midi.md)), the design, the FM-1 platform ([docs/platform.md](docs/platform.md)), the engine choice |
+| `docs/` | MIDI control ([docs/midi.md](docs/midi.md)), the design, the FM-1 platform ([docs/platform.md](docs/platform.md)), the engine choice, the full test ([docs/full-test.md](docs/full-test.md)) |
 | `third_party/` | reSID 0.16 unmodified, the 6502 functional test, licence texts, fm1-base (a submodule: the Bluetooth stack) and SiDJ's patches to it |
 
 ## Licence

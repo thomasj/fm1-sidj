@@ -21,7 +21,8 @@ the Felucca tree unless marked `x0x/`. Nothing here comes from the vendor.
   `double` is software and X0X's build fails if a soft-double routine gets linked. The divide-
   by-zero trap also fires on float divides and must stay off. Felucca is integer only.
 - **RAM**: 512 KiB at 0x01C00000. Layout (`firmware/app.ld`): RAMTEXT 24 KiB (flash driver,
-  runs while XIP is off), RAM **104 KiB** for .data/.bss, POOL **328 KiB** for large NOLOAD
+  runs while XIP is off, and the second core's loop), SPARE 8 KiB (a song sector buffer, and the
+  second core's stacks unless built with `SIDJ_CPU2=0`), RAM **104 KiB** for .data/.bss, POOL **328 KiB** for large NOLOAD
   buffers (section `.pool`), user stack ~24 KiB, supervisor/ISR stack ~8 KiB, NOINIT ~15 KiB
   (crash record, settings, survives reset), boot state and vector table at the top.
 - **Flash**: 1 MiB SPI NOR (JEDEC 0x856014, Puya P25Q80; units sold since autumn 2026 carry a UC25HQ80,
@@ -36,7 +37,7 @@ the Felucca tree unless marked `x0x/`. Nothing here comes from the vendor.
   rewrites 0xE5000-0xEFFFF itself. V15's package has no copy of its patches; V15's were already wrong
   on that unit, which had run V16, and random data there changed nothing further.
 - **Caches**: 32 KiB I-cache, 32 KiB D-cache; 578 KiB SRAM and a second core per the SDK,
-  unused by Felucca.
+  unused by Felucca; SiDJ starts it (`hal/fm1_cpu1.h`) unless built with `SIDJ_CPU2=0`.
 - **Costs to know**: a divide is one instruction but many cycles, so keep it out of per-sample
   code. Code runs from flash through the I-cache, so a hot path that touches a lot of code costs
   more on the device than on a Mac: profile on the device.

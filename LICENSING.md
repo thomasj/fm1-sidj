@@ -22,7 +22,7 @@ as a whole under the terms above.
 | `firmware/src/app/{panel,plat_fm1,main_fm1}.c`, `firmware/src/app/plat.h`, `firmware/src/sidj.c`, `host/sidj_host.c` | after X0X's `panel.c`, `plat_fm1.c`, `main_fm1.c`, `plat.h`, `x0x.c` and `host/x0x_host.c`, after Felucca's `main.c` / `audio.c` / `panel.c` | GPL-3.0-only |
 | `tools/build.py`, `build.sh`, `tools/fm1pkg_make.py`, `tools/lz4blk.py`, `tools/get_toolchain.sh`, `tools/fm1_install.py`, `tools/fm1_rescue.*`, `tools/fm1_debug.py`, `tools/gen_font.py`, `tests/{ota_test,ldr_test,storage_test,enc_test}.c`, `tests/install_test.py`, `tests/target_budget.py` | Felucca, by way of X0X; `build.py` adapted | GPL-3.0-only |
 | `firmware/src/c64/cpu6502.c` and its header | SiDJ: the documented and undocumented opcodes with cycle counts, IRQ / NMI and the bus hooks | GPL-3.0-only |
-| `firmware/src/c64/{c64,sidfile}.c` and headers, `firmware/src/app/{engine,remix,ui,songs,settings,asid,beat,clkstore,inflate}.c` and headers, `host/sidplay.c`, `tools/fm1_sid.py`, `tests/{sidfile,c64,remix,asid,beat,stems,cpu,bt_sbc_same}_test.c`, `tests/{rescue_test,inflate_test}.py`, `tests/scenarios/`, `docs/` | SiDJ | GPL-3.0-only |
+| `firmware/src/c64/{c64,sidfile}.c` and headers, `firmware/src/app/{engine,remix,ui,songs,settings,asid,beat,clkstore,inflate}.c` and headers, `host/sidplay.c`, `tools/fm1_sid.py`, `tools/{full_test,coremidi_ready,hvsc_scan}.py`, `tools/fm1_record.swift`, `tools/{release,site_shots}.sh`, `tests/{sidfile,c64,remix,asid,beat,stems,cpu,songs,bt_sbc_same,bt_keep_lock}_test.c`, `tests/{rescue_test,inflate_test,fuzz_remix,mute_click}.py`, `tests/data/`, `tests/scenarios/`, `docs/` | SiDJ | GPL-3.0-only |
 | `web/emu/` (`sidj_web.c`, `worklet.js`, `index.html`, `build.sh`) | after X0X's browser emulator (`x0x_web.c`, its worklet and page) | GPL-3.0-only |
 | `firmware/src/announce.c`, `tools/gen_words.py` | the screen reader's firmware side, from [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal (taken at fm1-base 698e2cb, 2026-11-05, copied as [fm1-reader](https://github.com/charlesvestal/fm1-reader)'s `tools/sync_announce.sh`), unchanged | MPL-2.0 (`third_party/licenses/MPL-2.0.txt`), compatible with the GPL |
 | `firmware/words.tsv`, `web/words/` | SiDJ: what its screen's words mean, and the words files built from it | GPL-3.0-only |
@@ -31,7 +31,8 @@ as a whole under the terms above.
 | `web/site/index.html`, `tools/make_site.py` | SiDJ, after Felucca's installer page and `make_site.py` | GPL-3.0-only |
 | `web/site/fm1songs.js`, `tests/{emu_test,site_test}.mjs`, `tests/scenarios/store.in` | SiDJ | GPL-3.0-only |
 | `firmware/src/app/bt_speaker.c`, the Bluetooth speaker screen in `ui.c`, its settings in `settings.c`, its feed in `main_fm1.c` | contributed by chaosz5050 (Chaosz), Copyright (C) 2026 Chaosz; changed for SiDJ by Thomas Jansson | GPL-3.0-only |
-| `third_party/patches/fm1-base-*.patch` | SiDJ's changes to fm1-base's Bluetooth stack (the stereo stream encoded from SiDJ's mono mix, at less of the FM-1's time), applied at build time | as the files they change: GPL-3.0-only OR MPL-2.0; Apache-2.0 for AOSP's `sbc/sbc_encoder.c`, marked as changed |
+| `firmware/hal/fm1_cpu1.h`, `fm1_cpu1.S`, `fm1_cpu1_stop.h` | the second core, from [felucca-bsp](https://github.com/hugelton/felucca-bsp)'s `chip/` as fm1-base pins it: Kerem Kilic (Ellic Studio, from [Melodee](https://github.com/keremimo/melodee), MPL-2.0 by agreement on felucca-bsp#5), Charles Vestal, Leo Kuroshita; SiDJ's changes: its own chip headers, no flash gate, the stacks in SiDJ's spare RAM | MPL-2.0 (`third_party/licenses/MPL-2.0.txt`), compatible with the GPL |
+| `third_party/patches/fm1-base-*.patch` | SiDJ's changes to fm1-base's Bluetooth stack (the stereo stream encoded from SiDJ's mono mix, at less of the FM-1's time, and the lock that lets both cores encode it), applied at build time | as the files they change: GPL-3.0-only OR MPL-2.0; Apache-2.0 for AOSP's `sbc/sbc_encoder.c`, marked as changed |
 | `tests/{sid_ref_test,sid_quality_test}.cc`, `tools/gen_sid_tables.*` | SiDJ | GPL-2.0-or-later (they include reSID) |
 
 ### Changed from Felucca and X0X
@@ -51,6 +52,9 @@ as a whole under the terms above.
 - `hal/fm1_input.h`: a dim glow on the buttons that do something, lit while the next column's word shifts
   in (no wait); `hal/fm1_irq.h`: `fm1_irq_unmask` (the Bluetooth radio's interrupt); `app.ld`: 8 KiB of the
   pool given to RAM for the Bluetooth stack.
+- The second core, as felucca-bsp has it: `hal/fm1_irq.h` hands its faults to `fm1_cpu1.h`, `hal/fm1_vec.S`
+  resumes after one (Melodee's, MPL-2.0), `hal/fm1_sys.h` holds it before every reset and update, and
+  `app.ld` links its loop into the RAM code and uses the 8 KiB above it as spare RAM.
 - `hal/fm1_sys.h`: the VDC14 / SYSVDD supply raise, from X0X's later commits, and PLL2 set up for
   360 MHz after M-VAVE's V16 boot loader.
 - `hal/fm1_flash.h`: the switch to that clock, and SiDJ's flash ranges.

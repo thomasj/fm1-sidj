@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include "fm1_cc.h"
 #include "fm1_time.h"
+#include "fm1_cpu1_stop.h"
 
 #define FM1_P33_CON (*(volatile uint32_t *)0x13E08u)
 #define FM1_P33_DAT (*(volatile uint32_t *)0x13E0Cu)
@@ -108,6 +109,52 @@ static void fm1_sysvdd_raise(uint32_t level)
     }
 }
 
+/* The stock M-VAVE application's supply start-up (FM-1_015 app_core 0x02004F90..0x0200509A), as Melodee's
+ * hal/fm1_power.h ports it (keremimo/melodee, GPL-3.0-only) and optimist's hal/fm1_supply.h fm1_supply_stock
+ * (w0ts/optimist, GPL-3.0-only) has it, with the SDK's p33.h names: the 1.4 V rail handed from the LDO to the DC-DC
+ * (P3_ANA_CON0: LDO13 on, DCDC13 on, LDO13 off), CON1 = 0x20 (MAIN_VDD_LOAD_EN), CON5 = 0x74 (VDDIO_HD_SEL 1,
+ * VDDIOW and VDDIOM 3.2 V), CON6 VD14_HD_SEL 1, CON7 = 0xA5 / CON8 = 0x96 (the Bluetooth DC-DC's bias and duty),
+ * CON9 SYSVDD_VOL_HD_SEL 1, VDC14 to 7 (1.60 V), CON0 RC_250k_EN, P3_ANA_KEEP [5:0] cleared, CON2 VDDOK_DIS,
+ * P3_VLD_KEEP bit 5 cleared, SYSVDD to 15 (1.38 V) last; levels a step at a time, never lowered. optimist: on the
+ * boot loader's LDO "CPU1 merely spinning crashed CPU0"; SiDJ saw the first core misread its RAM with the second
+ * started and the radio connecting a speaker (2026-12-20). Not the stock low-voltage detector. IRQs off, the second
+ * core not started. -> 0 when it reads back (DC-DC on, LDO off, VDC14 7, SYSVDD 15, VDDIOM 4); else bits:
+ * 1 a P33 timeout (stopped there), 2 the regulator bits, 4 a level */
+static uint32_t fm1_supply_stock(void)
+{
+    static const struct { uint8_t reg, clr, set, wait; } STEP[] = {
+        {0x00u, 0x00u, 0x04u, 1u}, {0x00u, 0x00u, 0x08u, 1u}, {0x00u, 0x04u, 0x00u, 1u},   /* LDO13 on, DCDC13 on, LDO13 off */
+        {0x01u, 0xFFu, 0x20u, 0u}, {0x05u, 0xFFu, 0x74u, 0u}, {0x06u, 0x18u, 0x08u, 0u},
+        {0x07u, 0xFFu, 0xA5u, 0u}, {0x08u, 0xFFu, 0x96u, 0u}, {0x09u, 0x00u, 0x10u, 0u},
+    };
+    static const struct { uint8_t reg, clr, set; } LATE[] = {
+        {0x00u, 0x00u, 0x80u}, {0x16u, 0x3Fu, 0x00u}, {0x02u, 0x00u, 0x40u}, {0x17u, 0x20u, 0x00u},
+    };
+    uint32_t i, err = 0, t0 = fm1_p33_timeouts;
+    for (i = 0; i < sizeof STEP / sizeof STEP[0]; i++) {
+        fm1_p33_write(STEP[i].reg, (uint8_t)((fm1_p33_read(STEP[i].reg) & ~STEP[i].clr) | STEP[i].set));
+        if (STEP[i].wait)
+            fm1_delay_us(100);
+        if (fm1_p33_timeouts != t0)
+            return 1u;                          /* (stopped: no field written from a failed read) */
+    }
+    fm1_vdc14_raise(7);
+    for (i = 0; i < sizeof LATE / sizeof LATE[0] && fm1_p33_timeouts == t0; i++)
+        fm1_p33_write(LATE[i].reg, (uint8_t)((fm1_p33_read(LATE[i].reg) & ~LATE[i].clr) | LATE[i].set));
+    if (fm1_p33_timeouts != t0)
+        return 1u;
+    fm1_sysvdd_raise(15);
+    fm1_delay_us(1000);
+    if ((fm1_p33_read(0x00u) & 0x0Cu) != 0x08u)
+        err |= 2u;
+    if ((fm1_p33_read(0x05u) & 7u) != 4u || fm1_vdc14() != 7u || fm1_sysvdd() != 15u)
+        err |= 4u;
+    if (fm1_p33_timeouts != t0)
+        err |= 1u;
+    return err;
+}
+static int fm1_supply_on_dcdc(void) { return (fm1_p33_read(0x00u) & 0x0Cu) == 0x08u; }
+
 /* ------------------------------------------------------- PLL2, 540 MHz --- */
 /* M-VAVE's boot loaders differ, and an FM-1 keeps the one it last had from M-VAVE (custom firmware
  * updates leave the flash head). V15's (isd_config SYS_CLK 360 MHz) programs PLL2 to 540 MHz and runs
@@ -165,6 +212,7 @@ static void fm1_reset_reason(void)
 static void fm1_reboot(void)
 {
     __asm__ volatile("cli");
+    fm1_cpu1_stop();                                    /* the second core held (fm1_cpu1_stop.h) */
     fm1_p33_or(FM1_P3_PR_PWR, 0x10);
     for (;;)
         ;
@@ -175,6 +223,7 @@ static void fm1_enter_uboot(void)
     static const char k[16] = "usb_update_mode";
     uint32_t i;
     __asm__ volatile("cli");
+    fm1_cpu1_stop();
     /* CPU0 write limits (fm1_guard.h) may cover the mailbox: drop them all */
     if (!(*(volatile uint32_t *)0x1EEE240u & 1u))
         *(volatile uint32_t *)0x1EEE240u = 0xE7u;
@@ -188,6 +237,8 @@ static void fm1_enter_uboot(void)
 
 FM1_INLINE void fm1_core_reset(void)
 {
+    fm1_cpu1_stop();                                    /* the second core held first: it must not run old
+                                                         * code while the loader writes */
     FM1_PWR_CON |= 0x10u;
     for (;;)
         ;
@@ -197,6 +248,7 @@ FM1_INLINE void fm1_enter_update(const uint8_t *parm)
 {
     uint32_t i;
     __asm__ volatile("cli");
+    fm1_cpu1_stop();                                    /* before writing the bootloader's update record */
     if (!(*(volatile uint32_t *)0x1EEE240u & 1u))       /* drop CPU0 write limits, as fm1_enter_uboot */
         *(volatile uint32_t *)0x1EEE240u = 0xE7u;
     *(volatile uint32_t *)0x1EEE348u = 0;

@@ -7,7 +7,8 @@
 #
 #   tools/release.sh X.Y.Z            build, test, commit on branch public, ask, push
 #   tools/release.sh X.Y.Z --dry-run  the same up to the commit (on branch public-dryrun,
-#                                     deleted after), nothing pushed
+#                                     deleted after), nothing pushed; then asks whether to run the
+#                                     full test (tools/full_test.py) with the package on the FM-1
 #   --coauthor "Name <email>"         (repeatable) a Co-authored-by line in the release commit, so GitHub
 #                                     credits a contributor whose work is in it (their PR's commit email)
 #   --notes FILE                      the release message from FILE (build/release-notes-X.Y.Z.txt), no
@@ -151,6 +152,13 @@ undo() {                                    # the release commit goes again
 if [ $DRY = 1 ]; then
     "$PY" tools/make_site.py "$PKG" --out build/site | sed 's/^/release: /'
     undo
+    # the full test (tools/full_test.py; docs/full-test.md): the FM-1 end to end, asked for, never by itself
+    if [ -t 0 ]; then
+        read -r -p "release: run the full test on this package (about 30 min, the FM-1 on USB, the speaker on)? [y/N] " ft
+        if [ "$ft" = y ]; then
+            "$PY" tools/full_test.py --no-host --install "$PKG" || echo "release: the full test failed (its report is in build/full-test)"
+        fi
+    fi
     echo "release: dry run done, nothing pushed (package $PKG, source $SRCPKG, site build/site)"
     exit 0
 fi

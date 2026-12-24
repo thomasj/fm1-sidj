@@ -515,7 +515,12 @@ function sidInfo(u8) {
   const str = (o) => { let s = ""; for (let i = 0; i < 32 && u8[o + i]; i++) s += String.fromCharCode(u8[o + i]); return s; };
   const ver = u8[4] << 8 | u8[5], ok = (b) => b >= 0x42 && b <= 0xFE && !(b & 1) && !(b >= 0x80 && b <= 0xDF);   // as sidfile.c
   const second = ver >= 3 && ok(u8[0x7A]), third = second && ver >= 4 && ok(u8[0x7B]);
-  return { name: str(0x16), author: str(0x36), songs: (u8[0x0e] << 8 | u8[0x0f]) || 1, sids: 1 + second + third };
+  return { name: str(0x16), author: str(0x36), songs: (u8[0x0e] << 8 | u8[0x0f]) || 1, sids: 1 + second + third, rsid: magic === "RSID" };
+}
+function sidRefused(info) {                               // as the FM-1 (fm1songs.js): one SID, or two in a PSID
+  if (info.sids > 2) return `a ${info.sids}SID tune (SiDJ plays one SID, or a 2SID PSID)`;
+  if (info.sids === 2 && info.rsid) return "a 2SID RSID (SiDJ plays one SID, or a 2SID PSID)";
+  return null;
 }
 function songsSave() {
   try {
@@ -558,13 +563,13 @@ function putSong(s, quiet) {
   pending.set(id, s);
   send({ type: "put", id, bytes: s.bytes.slice().buffer, lens: s.lens, md5: s.md5.slice().buffer, quiet });
 }
-async function addFiles(files) {
+async function addFiles(files) {                        // Files, or { name, bytes, lens } (a File's own bytes is a function)
   const stat = document.getElementById("poolstat");
   for (const f of files) {
-    const bytes = f.bytes || new Uint8Array(await f.arrayBuffer()), info = sidInfo(bytes);
+    const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer()), info = sidInfo(bytes);
     if (!info) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${f.name}: not a PSID / RSID file`; continue; }
     if (bytes.length > FILE_MAX) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${f.name}: too big (${FILE_MAX} bytes at most)`; continue; }
-    if (info.sids > 1) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${f.name}: a ${info.sids}SID tune (SiDJ plays one-SID tunes)`; continue; }
+    if (sidRefused(info)) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${f.name}: ${sidRefused(info)}`; continue; }
     const digest = md5(bytes), s = { ...info, bytes, lens: f.lens || lensOf(bytes, digest), md5: digest };
     if (node) { s.adding = true; putSong(s, false); }
     else { songs.push(s); }
@@ -732,7 +737,7 @@ if (location.hash === "#import" && window.opener) {
     const m = e.data;
     if (e.source !== window.opener || !m || m.type !== "sidj-song" || !(m.bytes instanceof Uint8Array)) return;
     const info = sidInfo(m.bytes), stat = document.getElementById("poolstat");
-    if (!info || m.bytes.length > FILE_MAX || info.sids > 1) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${m.name || "The song"}: not a one-SID PSID / RSID file`; return; }
+    if (!info || m.bytes.length > FILE_MAX || sidRefused(info)) { stat.innerHTML = `<span class="warn"></span>`; stat.firstChild.textContent = `${m.name || "The song"}: ${info && sidRefused(info) || "not a PSID / RSID file SiDJ takes"}`; return; }
     const digest = md5(m.bytes), same = songs.find((s) => s.md5.every((v, i) => v === digest[i]));
     importSong = same || { ...info, bytes: m.bytes, lens: lensOf(m.bytes, digest), md5: digest };
     if (!same) {

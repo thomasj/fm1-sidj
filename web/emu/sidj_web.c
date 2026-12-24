@@ -68,7 +68,9 @@ EXPORT uint32_t web_midi_out_dropped(void) { return mo_dropped; }
 EXPORT void web_boot(void)
 {
     memset(pool, 0xff, sizeof pool);        /* blank flash; the page puts its songs back after */
+    host_pipe = 1;                          /* the two-core pipeline, in place: as the FM-1 (a 2SID PSID plays) */
     boot();
+    eng_pipe_on = 1;
 }
 EXPORT void web_buttons(uint32_t m) { held_btn = m; }
 EXPORT void web_keys(uint32_t m) { held_keys = m; }
@@ -96,12 +98,12 @@ EXPORT uint16_t *web_song_lens(void) { return web_song_len; }
 EXPORT uint8_t *web_song_md5(void) { return web_song_md5_b; }
 EXPORT uint32_t web_song_max(void) { return ENG_FILE_MAX; }
 EXPORT uint32_t web_song_max_lens(void) { return SONG_MAX_LEN; }
-/* 0 = kept; -1 not a .sid file, too big, or a 2SID / 3SID tune; else the pool is full */
+/* 0 = kept; -1 not a .sid file, too big, a 3SID tune or a 2SID RSID; else the pool is full */
 EXPORT int web_song_put(uint32_t n, int nlen, int quiet)
 {
     sidfile_t sf;
     int rc;
-    if (!n || n > ENG_FILE_MAX || sidfile_parse(&sf, web_song_bytes, n) || sidfile_nsids(&sf) > 1) return -1;
+    if (!n || n > ENG_FILE_MAX || sidfile_parse(&sf, web_song_bytes, n) || (sidfile_nsids(&sf) > 2 || (sidfile_nsids(&sf) == 2 && sf.rsid))) return -1;
     if (nlen < 0) nlen = 0;
     if (nlen > SONG_MAX_LEN) nlen = SONG_MAX_LEN;
     rc = song_put(web_song_bytes, n, web_song_md5_b, web_song_len, nlen);
